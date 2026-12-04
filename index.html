@@ -33,7 +33,8 @@ h3{font-size:18px;margin:0 0 8px}
 header{background:var(--A);color:#fff;padding:10px max(16px,env(safe-area-inset-left)) 10px max(16px,env(safe-area-inset-right));padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
 header b{font-size:17px;font-weight:900;letter-spacing:-.02em}
 header small{display:block;font-size:12px;opacity:.85}
-header .ct{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;font-size:13px;min-height:36px;white-space:nowrap}
+header .ct{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;font-size:13px;min-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw}
+header .rs{margin-left:0;flex:none;background:rgba(0,0,0,.25)}
 main{padding:12px 16px calc(150px + env(safe-area-inset-bottom));max-width:900px;margin:0 auto}
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
 nav button{border:0;background:none;border-radius:0;font-size:12px;font-weight:700;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:56px}
@@ -138,6 +139,7 @@ mark{background:var(--hi);color:inherit;border-radius:3px}
 <header>
   <div><b>배구 심판 도우미</b><small>제26회 순천교직자배구대회 · 12.5(토) 09:00</small></div>
   <button class="ct" id="ctBtn" type="button">코트 선택</button>
+  <button class="ct rs" id="rstBtn" type="button">초기화</button>
 </header>
 <main>
   <section class="view" id="v-live"></section>
@@ -230,13 +232,15 @@ const RULES=[
 ].map(([k,t,b,key])=>({k,t,b,key}));
 
 /* 상태 */
-let RES=LS.get('res',{}),OV=LS.get('ov',{}),SLOT=LS.get('slot',{}),SET=LS.get('set',{to15:1,to21:2,sub:3}),L=LS.get('live',null),HIST=LS.get('hist',[]),CHK=LS.get('chk',{}),UI=LS.get('ui',{tab:'live',court:'MA',rc:'M',rf:'all',q:''});
+let RES=LS.get('res',{}),OV=LS.get('ov',{}),SLOT=LS.get('slot',{}),MR=LS.get('mr',{}),SET=LS.get('set',{to15:1,to21:2,sub:3}),L=LS.get('live',null),HIST=LS.get('hist',[]),CHK=LS.get('chk',{}),UI=LS.get('ui',{tab:'live',court:'MA',rc:'M',rf:'all',q:''});
 const saveLive=()=>{LS.set('live',L);LS.set('hist',HIST.slice(-150))};
 const saveRes=()=>LS.set('res',RES), saveUI=()=>LS.set('ui',UI);
 
 /* 이름 */
 const SLR=/^[가나다라마바사][12]$/;
-function winner(id){const r=RES[id];if(!r)return null;let a=0,b=0;r.sets.forEach(([x,y])=>{if(x>y)a++;else if(y>x)b++});return a>=2&&a>b?'a':b>=2&&b>a?'b':null}
+function cnt(r){if(!r)return null;if(r.sets&&r.sets.length){let a=0,b=0;r.sets.forEach(([x,y])=>{if(x>y)a++;else if(y>x)b++});return{a,b}}if(r.w)return r.w==='a'?{a:r.sc[0],b:r.sc[1]}:{a:r.sc[1],b:r.sc[0]};return null}
+function winner(id){const c=cnt(RES[id]);if(!c)return null;return c.a>=2&&c.a>c.b?'a':c.b>=2&&c.b>c.a?'b':null}
+const hasPts=r=>!!(r&&r.sets&&r.sets.length);
 function nm(m,s){const o=OV[m.id]?.[s];if(o)return o;const r=m[s];
  if(r.startsWith('W:')){const w=M[r.slice(2)],ws=winner(w.id);return ws?nm(w,ws):w.venue.replace(' 체육관','')+' '+w.no+'경기 승자'}
  if(SLR.test(r)){const t=SLOT[m.c+r];return t||r+' (추첨)'}return r}
@@ -245,7 +249,7 @@ const label=m=>`${CAT[m.c]} ${m.g}조 ${m.no}경기 · ${m.rd}`;
 const toMax=m=>m.pts===21?SET.to21:SET.to15;
 const other=s=>s==='a'?'b':'a';
 const cur=()=>L&&L.sets[L.cur];
-function resText(id){const m=M[id],r=RES[id];if(!r)return'';let a=0,b=0;r.sets.forEach(([x,y])=>x>y?a++:y>x&&b++);return `[${CAT[m.c]} ${m.g}조 ${m.no}경기 ${m.rd}] ${nm(m,'a')} ${a} : ${b} ${nm(m,'b')} (${r.sets.map(s=>s.join('-')).join(', ')})`}
+function resText(id){const m=M[id],r=RES[id],c=cnt(r);if(!c)return'';return `[${CAT[m.c]} ${m.g}조 ${m.no}경기 ${m.rd}] ${nm(m,'a')} ${c.a} : ${c.b} ${nm(m,'b')}`+(hasPts(r)?` (${r.sets.map(s=>s.join('-')).join(', ')})`:'')}
 
 /* 공통 UI */
 let tT;
@@ -355,53 +359,76 @@ function courtOpts(sel){return COURTS.map(c=>`<option value="${c.ck}" ${c.ck===s
 function rList(){const v=$('#v-list'),ct=COURTS.find(c=>c.ck===UI.court)||COURTS[0];
  v.innerHTML=`<label class="muted" for="cSel">내 코트</label><select id="cSel">${courtOpts(ct.ck)}</select><p class="muted" style="margin:6px 0 12px">${esc(ct.venue)} 09:00 · 진행 ${esc(ct.staff)}</p>
  ${ct.items.map(m=>{if(m.cer)return `<div class="cer">${m.no}. 개회식</div>`;const r=RES[m.id],live=L&&L.id===m.id&&!L.over,wn=winner(m.id);
-  const sc=r?(()=>{let a=0,b=0;r.sets.forEach(([x,y])=>x>y?a++:y>x&&b++);return `<span class="done">종료 ${a}:${b}</span> <span class="muted">(${r.sets.map(s=>s.join('-')).join(', ')})</span>`})():live?'<span class="live">진행 중</span>':'<span class="muted">예정</span>';
+  const sc=r?(()=>{const c=cnt(r);return `<span class="done">종료 ${c.a}:${c.b}</span>`+(hasPts(r)?` <span class="muted">(${r.sets.map(s=>s.join('-')).join(', ')})</span>`:'')})():live?'<span class="live">진행 중</span>':'<span class="muted">예정</span>';
   const t=s=>`<span${wn===s?' style="text-decoration:underline 3px var(--ok)"':''}>${esc(nm(m,s))}</span>${slotTag(m,s)?` <span class="pill">${slotTag(m,s)}</span>`:''}`;
   return `<div class="card mc"><div class="no">${m.no}</div><div><div class="row" style="justify-content:space-between"><span class="pill ${m.rd!=='예선'?'k':''}">${m.rd} · ${m.pts}점</span>${sc}</div><div class="vs">${t('a')}<i>vs</i>${t('b')}</div>${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
-  <div class="btns"><button type="button" class="pri" data-st="${m.id}">${live?'이어서 진행':'경기 시작'}</button><button type="button" data-re="${m.id}">결과 ${r?'수정':'입력'}</button>${r?`<button type="button" data-cp="${m.id}">복사</button>`:''}</div></div></div>`}).join('')}`;
+  <div class="btns"><button type="button" class="pri" data-st="${m.id}">${live?'이어서 진행':'경기 시작'}</button><button type="button" data-re="${m.id}">결과 ${r?'수정':'입력'}</button>${m.rd!=='예선'?`<button type="button" data-tn="${m.id}">팀 입력</button>`:''}${r?`<button type="button" data-cp="${m.id}">복사</button>`:''}</div></div></div>`}).join('')}`;
  $('#cSel').onchange=e=>{UI.court=e.target.value;saveUI();render()};
- $$('[data-st]',v).forEach(b=>b.onclick=()=>startMatch(b.dataset.st));$$('[data-re]',v).forEach(b=>b.onclick=()=>openRes(b.dataset.re));$$('[data-cp]',v).forEach(b=>b.onclick=()=>copy(resText(b.dataset.cp)))}
-function openRes(id){const m=M[id],r=RES[id]?.sets||[],ko=m.rd!=='예선';
- modal(`<h3>${esc(label(m))}</h3>${ko?`<div class="two"><label>팀 A 이름<input id="oA" value="${esc(OV[id]?.a||'')}" placeholder="${esc(nm({...m,id:'_'},'a'))}"></label><label>팀 B 이름<input id="oB" value="${esc(OV[id]?.b||'')}" placeholder="${esc(nm({...m,id:'_'},'b'))}"></label></div><p class="muted">비우면 대진표·추첨 배정 이름을 씁니다.</p>`:''}
- <div class="lu" style="margin-top:8px"><span></span><b>${esc(nm(m,'a'))}</b><b>${esc(nm(m,'b'))}</b>${[0,1,2].map(k=>`<span class="muted">${k+1}세트</span><input id="ra${k}" inputmode="numeric" value="${r[k]?r[k][0]:''}"><input id="rb${k}" inputmode="numeric" value="${r[k]?r[k][1]:''}">`).join('')}</div><p class="err" id="rErr"></p>
- <div class="btns"><button class="pri" id="rOk" type="button">저장</button>${RES[id]?'<button class="warn" id="rDel" type="button">결과 삭제</button>':''}<button data-close type="button">취소</button></div>`,c=>{
-  $('#rOk',c).onclick=()=>{if(ko){const a=$('#oA',c).value.trim(),b=$('#oB',c).value.trim();if(a||b)OV[id]={a,b};else delete OV[id];LS.set('ov',OV)}
-   const sets=[];for(let k=0;k<3;k++){const x=$('#ra'+k,c).value.trim(),y=$('#rb'+k,c).value.trim();if(x===''&&y==='')continue;if(!/^\d+$/.test(x)||!/^\d+$/.test(y)){$('#rErr',c).textContent=(k+1)+'세트 점수를 숫자로 넣어 주세요';return}sets.push([+x,+y])}
-   if(!sets.length){$('#rErr',c).textContent='세트 점수를 넣어 주세요';return}
-   const bad=sets.findIndex(([x,y])=>!((Math.max(x,y)>=m.pts)&&Math.abs(x-y)>=2&&(Math.max(x,y)===m.pts||Math.abs(x-y)===2)));
-   RES[id]={sets,t:Date.now()};saveRes();close();render();
-   if(!winner(id))toast('저장했지만 2세트를 먼저 이긴 팀이 없습니다. 점수를 확인하세요',true);else if(bad>=0)toast(`저장됨 · ${bad+1}세트 점수가 ${m.pts}점·듀스 규칙과 맞지 않습니다`,true);else toast('결과 저장')};
+ $$('[data-st]',v).forEach(b=>b.onclick=()=>startMatch(b.dataset.st));$$('[data-re]',v).forEach(b=>b.onclick=()=>openRes(b.dataset.re));$$('[data-tn]',v).forEach(b=>b.onclick=()=>openTeams(b.dataset.tn));$$('[data-cp]',v).forEach(b=>b.onclick=()=>copy(resText(b.dataset.cp)))}
+const allTeams=c=>[...new Set(GROUPS.filter(g=>g.c===c).flatMap(g=>g.teams))];
+function dl(c){const q=[];GROUPS.filter(g=>g.c===c).forEach(G=>{const R=standings(G);if(R.done||R.manual)R.rows.slice(0,2).forEach((s,i)=>q.push([s.t,`${G.name} ${i+1}위`]))});const seen=new Set(q.map(x=>x[0]));
+ return `<datalist id="dl${c}">${q.concat(allTeams(c).filter(t=>!seen.has(t)).map(t=>[t,''])).map(([t,l])=>`<option value="${esc(t)}"${l?` label="${esc(l)}"`:''}>${l?esc(l):''}</option>`).join('')}</datalist>`}
+function teamFields(id,m){return `<div class="two"><label>팀 A<input id="oA" list="dl${m.c}" autocomplete="off" value="${esc(OV[id]?.a||'')}" placeholder="${esc(nm({...m,id:'_'},'a'))}"></label><label>팀 B<input id="oB" list="dl${m.c}" autocomplete="off" value="${esc(OV[id]?.b||'')}" placeholder="${esc(nm({...m,id:'_'},'b'))}"></label></div>${dl(m.c)}<p class="muted">본선은 랜덤 추첨이라 추첨 결과대로 직접 적으세요. 비우면 순위 탭의 추첨 배정 이름을 씁니다.</p>`}
+function saveTeams(id,c){const a=$('#oA',c).value.trim(),b=$('#oB',c).value.trim();if(a||b)OV[id]={a,b};else delete OV[id];LS.set('ov',OV)}
+function openTeams(id){const m=M[id];modal(`<h3>${esc(label(m))} — 팀 입력</h3>${teamFields(id,m)}<div class="btns"><button class="pri" id="tOk" type="button">저장</button><button data-close type="button">취소</button></div>`,c=>$('#tOk',c).onclick=()=>{saveTeams(id,c);close();render();toast('팀 저장')})}
+function openRes(id){const m=M[id],R=RES[id],r=R?.sets||[],ko=m.rd!=='예선',c0=cnt(R);let qw=c0?(c0.a>c0.b?'a':'b'):'',qs=c0?(Math.min(c0.a,c0.b)?'21':'20'):'';
+ modal(`<h3>${esc(label(m))}</h3>${ko?teamFields(id,m):''}
+ <p style="margin:8px 0 4px"><b>승리팀</b></p><div class="tg">${['a','b'].map(s=>`<button type="button" data-qw="${s}">${esc(nm(m,s))}</button>`).join('')}</div>
+ <p style="margin:12px 0 4px"><b>세트 스코어</b></p><div class="tg"><button type="button" data-qs="20">2 : 0</button><button type="button" data-qs="21">2 : 1</button></div>
+ <details ${r.length?'open':''} style="margin-top:14px"><summary><b>세트별 점수</b> <span class="muted">(몰라도 됨 · 넣으면 점수득실률까지 계산)</span></summary>
+ <div class="lu" style="margin-top:8px"><span></span><b>${esc(nm(m,'a'))}</b><b>${esc(nm(m,'b'))}</b>${[0,1,2].map(k=>`<span class="muted">${k+1}세트</span><input id="ra${k}" inputmode="numeric" value="${r[k]?r[k][0]:''}"><input id="rb${k}" inputmode="numeric" value="${r[k]?r[k][1]:''}">`).join('')}</div></details><p class="err" id="rErr"></p>
+ <div class="btns"><button class="pri" id="rOk" type="button">저장</button>${R?'<button class="warn" id="rDel" type="button">결과 삭제</button>':''}<button data-close type="button">취소</button></div>`,c=>{
+  const paint=()=>{$$('[data-qw]',c).forEach(b=>b.classList.toggle('pri',b.dataset.qw===qw));$$('[data-qs]',c).forEach(b=>b.classList.toggle('pri',b.dataset.qs===qs))};paint();
+  $$('[data-qw]',c).forEach(b=>b.onclick=()=>{qw=b.dataset.qw;paint()});$$('[data-qs]',c).forEach(b=>b.onclick=()=>{qs=b.dataset.qs;paint()});
+  const err=t=>{$('#rErr',c).textContent=t;vib(150)};
+  $('#rOk',c).onclick=()=>{const sets=[];for(let k=0;k<3;k++){const x=$('#ra'+k,c).value.trim(),y=$('#rb'+k,c).value.trim();if(x===''&&y==='')continue;if(!/^\d+$/.test(x)||!/^\d+$/.test(y))return err((k+1)+'세트 점수를 숫자로 넣어 주세요');sets.push([+x,+y])}
+   let rec,bad=-1;
+   if(sets.length){const s=cnt({sets}),w=s.a>=2&&s.a>s.b?'a':s.b>=2&&s.b>s.a?'b':null;if(!w)return err('세트 점수로는 2세트를 이긴 팀이 없습니다');
+    if(qw&&qw!==w)return err('고른 승리팀과 세트 점수가 다릅니다');if(qs&&qs!==(Math.min(s.a,s.b)?'21':'20'))return err('고른 세트 스코어와 세트 점수가 다릅니다');
+    bad=sets.findIndex(([x,y])=>!((Math.max(x,y)>=m.pts)&&Math.abs(x-y)>=2&&(Math.max(x,y)===m.pts||Math.abs(x-y)===2)));rec={sets}}
+   else{if(!qw)return err('승리팀을 고르세요');if(!qs)return err('세트 스코어(2:0 / 2:1)를 고르세요');rec={w:qw,sc:[2,qs==='21'?1:0]}}
+   if(ko)saveTeams(id,c);rec.t=Date.now();RES[id]=rec;saveRes();close();render();
+   if(bad>=0)toast(`저장됨 · ${bad+1}세트 점수가 ${m.pts}점·듀스 규칙과 맞지 않습니다`,true);else toast('결과 저장: '+resText(id))};
   const d=$('#rDel',c);if(d)d.onclick=()=>{delete RES[id];saveRes();close();render();toast('결과 삭제')}})}
 
 /* 순위 */
 const ratio=(a,b)=>b===0?(a===0?0:Infinity):a/b;
 const fmtR=x=>x===Infinity?'MAX':x.toFixed(3);
-function standings(G){const st={};G.teams.forEach(t=>st[t]={t,p:0,w:0,l:0,sw:0,sl:0,pw:0,pl:0});let done=0;const h={};
- G.ms.forEach(m=>{const r=RES[m.id],w=winner(m.id);if(!r||!w)return;done++;const A=st[m.a],B=st[m.b];
-  r.sets.forEach(([x,y])=>{A.pw+=x;A.pl+=y;B.pw+=y;B.pl+=x;if(x>y){A.sw++;B.sl++}else if(y>x){B.sw++;A.sl++}});
+function standings(G){const st={};G.teams.forEach(t=>st[t]={t,p:0,w:0,l:0,sw:0,sl:0,pw:0,pl:0});let done=0,np=false;const h={};
+ G.ms.forEach(m=>{const r=RES[m.id],w=winner(m.id);if(!r||!w)return;done++;const A=st[m.a],B=st[m.b],c=cnt(r);
+  A.sw+=c.a;A.sl+=c.b;B.sw+=c.b;B.sl+=c.a;if(hasPts(r))r.sets.forEach(([x,y])=>{A.pw+=x;A.pl+=y;B.pw+=y;B.pl+=x});else np=true;
   A.p++;B.p++;const W=w==='a'?A:B,Lo=w==='a'?B:A;W.w++;Lo.l++;h[W.t+'>'+Lo.t]=1});
  const all=Object.values(st);all.forEach(s=>{s.sr=ratio(s.sw,s.sl);s.pr=ratio(s.pw,s.pl)});const notes=[];
  const eq=(x,y)=>x===y||Math.abs(x-y)<1e-9;
  function brk(list,d){if(list.length<2)return list;const names=list.map(s=>s.t).join('·');
   if(list.length===2){const[a,b]=list;if(h[a.t+'>'+b.t]){notes.push(`${names} 동률 → 승자승`);return[a,b]}if(h[b.t+'>'+a.t]){notes.push(`${names} 동률 → 승자승`);return[b,a]}}
-  if(d>1){notes.push(`${names} 완전 동률 → 추첨 등 별도 결정`);list.forEach(s=>s.tie=1);return list}
+  if(d>1){notes.push(`${names} 완전 동률 → 추첨 등 별도 결정 (직접 입력 가능)`);list.forEach(s=>s.tie=1);return list}
   const k=d===0?'sr':'pr';const sorted=list.slice().sort((x,y)=>y[k]-x[k]||0);const out=[];let i=0;
-  if(!eq(sorted[0][k],sorted[sorted.length-1][k]))notes.push(`${names} 동률 → ${d===0?'세트':'점수'}득실률`);
+  if(!eq(sorted[0][k],sorted[sorted.length-1][k]))notes.push(`${names} 동률 → ${d===0?'세트':'점수'}득실률`+(d===1&&np?' (일부 경기 점수 미입력 — 확인 필요)':''));
   while(i<sorted.length){let j=i;while(j+1<sorted.length&&eq(sorted[j+1][k],sorted[i][k]))j++;out.push(...brk(sorted.slice(i,j+1),d+1));i=j+1}return out}
- const byW={};all.forEach(s=>(byW[s.w]=byW[s.w]||[]).push(s));const res=[];Object.keys(byW).map(Number).sort((a,b)=>b-a).forEach(w=>res.push(...(done?brk(byW[w],0):byW[w])));
- return{rows:res,notes,done,total:G.ms.length}}
-function rankText(G,R){return `[${CAT[G.c]} ${G.name} 예선 순위] (${R.done}/${R.total}경기)\n`+R.rows.map((s,i)=>`${i+1}위 ${s.t} ${s.w}승${s.l}패 (세트 ${s.sw}-${s.sl}, 점수 ${s.pw}-${s.pl})`).join('\n')+(R.notes.length?'\n※ '+R.notes.join(' / '):'')}
-function rRank(){const v=$('#v-rank'),c=UI.rc||'M',Gs=GROUPS.filter(g=>g.c===c);const slotKeys=(c==='M'?'가나다라마바사':'가나다라').split('').flatMap(x=>[x+'1',x+'2']);const teams=Gs.flatMap(g=>g.teams.map(t=>({t,g:g.name})));
+ const byW={};all.forEach(s=>(byW[s.w]=byW[s.w]||[]).push(s));let res=[];Object.keys(byW).map(Number).sort((a,b)=>b-a).forEach(w=>res.push(...(done?brk(byW[w],0):byW[w])));
+ const mr=(MR[G.k]||[]).filter(t=>st[t]);let manual=false;if(mr.length){manual=true;res=mr.map(t=>st[t]).concat(res.filter(s=>!mr.includes(s.t)));notes.unshift('1·2위 직접 입력됨: '+mr.map((t,i)=>`${i+1}위 ${t}`).join(', '))}
+ return{rows:res,notes,done,total:G.ms.length,manual}}
+function rankText(G,R){return `[${CAT[G.c]} ${G.name} 예선 순위] (${R.done}/${R.total}경기${R.manual?', 직접 입력':''})\n`+R.rows.map((s,i)=>`${i+1}위 ${s.t}`+(s.p?` ${s.w}승${s.l}패 (세트 ${s.sw}-${s.sl}${s.pw||s.pl?`, 점수 ${s.pw}-${s.pl}`:''})`:'')).join('\n')+(R.notes.length?'\n※ '+R.notes.join(' / '):'')}
+function openMR(G){const cur0=MR[G.k]||[];const sel=(i)=>`<label>${i+1}위<select id="mr${i}"><option value="">${i===0?'선택':'선택 안 함'}</option>${G.teams.map(t=>`<option ${cur0[i]===t?'selected':''} value="${esc(t)}">${esc(t)}</option>`).join('')}</select></label>`;
+ modal(`<h3>${CAT[G.c]} ${esc(G.name)} — 1·2위 직접 입력</h3><p class="muted">다른 코트 결과를 잘 모를 때, 들은 순위(통과팀)만 넣으세요. 넣으면 계산된 순위보다 우선합니다.</p><div class="two">${sel(0)}${sel(1)}</div><p class="err" id="mrE"></p>
+ <div class="btns"><button class="pri" id="mrOk" type="button">저장</button>${cur0.length?'<button class="warn" id="mrDel" type="button">직접 입력 해제</button>':''}<button data-close type="button">취소</button></div>`,c=>{
+  $('#mrOk',c).onclick=()=>{const a=$('#mr0',c).value,b=$('#mr1',c).value;if(!a){$('#mrE',c).textContent='1위 팀을 고르세요';return}if(a===b){$('#mrE',c).textContent='1위와 2위가 같은 팀입니다';return}MR[G.k]=b?[a,b]:[a];LS.set('mr',MR);close();render();toast('순위 저장')};
+  const d=$('#mrDel',c);if(d)d.onclick=()=>{delete MR[G.k];LS.set('mr',MR);close();render();toast('직접 입력 해제 — 결과로 계산')}})}
+function rRank(){const v=$('#v-rank'),c=UI.rc||'M',Gs=GROUPS.filter(g=>g.c===c);const slotKeys=(c==='M'?'가나다라마바사':'가나다라').split('').flatMap(x=>[x+'1',x+'2']);
  v.innerHTML=`<div class="tabs"><button type="button" data-rc="M" class="${c==='M'?'on':''}">남자부</button><button type="button" data-rc="W" class="${c==='W'?'on':''}">여자부</button></div>
- <p class="muted">승수 → 2팀 동률 승자승 → 세트득실률 → 점수득실률. 파란 줄 = 본선 진출(1·2위).</p>
- ${Gs.map(G=>{const R=standings(G);return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(G.name)} <span class="muted">${esc(G.venue)}</span></h3><span class="pill">${R.done}/${R.total}경기</span></div>
-  <div class="scroll"><table><thead><tr><th>순위</th><th class="t">팀</th><th>승-패</th><th>세트</th><th>세트률</th><th>점수</th><th>점수률</th></tr></thead><tbody>${R.rows.map((s,i)=>`<tr class="${i<2&&R.done?'q':''}"><td class="rk">${i+1}</td><td class="t"><b>${esc(s.t)}</b></td><td>${s.w}-${s.l}</td><td>${s.sw}-${s.sl}</td><td>${s.p?fmtR(s.sr):'-'}</td><td>${s.pw}-${s.pl}</td><td>${s.p?fmtR(s.pr):'-'}</td></tr>`).join('')}</tbody></table></div>
-  ${R.notes.length?`<p class="muted" style="margin:8px 0 0">${R.notes.map(esc).join('<br>')}</p>`:''}<div class="btns"><button type="button" data-rcp="${G.k}">순위 복사</button></div></div>`}).join('')}
- <div class="card"><h3>본선 조 추첨 배정 (${CAT[c]})</h3><p class="muted">대표자 단톡방 온라인 추첨 결과를 넣으면 14강·8강 대진에 팀 이름이 자동으로 들어갑니다.</p>
- <div class="slots">${slotKeys.map(k=>`<label>${k}<select data-slot="${c+k}"><option value="">미정</option>${teams.map(x=>`<option ${SLOT[c+k]===x.t?'selected':''} value="${esc(x.t)}">${esc(x.t)} (${esc(x.g)})</option>`).join('')}</select></label>`).join('')}</div></div>`;
+ <p class="muted">결과를 넣으면 자동 계산(승수 → 2팀 동률 승자승 → 세트득실률 → 점수득실률). 다른 코트는 "1·2위 직접 입력"으로 통과팀만 넣어도 됩니다. 파란 줄 = 본선 진출.</p>
+ ${Gs.map(G=>{const R=standings(G);return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(G.name)} <span class="muted">${esc(G.venue)}</span></h3><span class="pill ${R.manual?'k':''}">${R.manual?'직접 입력':R.done+'/'+R.total+'경기'}</span></div>
+  <div class="scroll"><table><thead><tr><th>순위</th><th class="t">팀</th><th>승-패</th><th>세트</th><th>세트률</th><th>점수</th><th>점수률</th></tr></thead><tbody>${R.rows.map((s,i)=>`<tr class="${i<2&&(R.done||R.manual)&&(!R.manual||i<(MR[G.k]||[]).length)?'q':''}"><td class="rk">${i+1}</td><td class="t"><b>${esc(s.t)}</b></td><td>${s.w}-${s.l}</td><td>${s.sw}-${s.sl}</td><td>${s.p?fmtR(s.sr):'-'}</td><td>${s.pw}-${s.pl}</td><td>${s.p&&(s.pw||s.pl)?fmtR(s.pr):'-'}</td></tr>`).join('')}</tbody></table></div>
+  ${R.notes.length?`<p class="muted" style="margin:8px 0 0">${R.notes.map(esc).join('<br>')}</p>`:''}<div class="btns"><button type="button" data-mr="${G.k}">1·2위 직접 입력</button><button type="button" data-rcp="${G.k}">순위 복사</button></div></div>`}).join('')}
+ <div class="card"><h3>본선 추첨 결과 입력 (${CAT[c]})</h3><p class="muted">예선 후 본선은 다시 랜덤 추첨합니다. 추첨표 자리(가1, 가2…)에 팀 이름을 적으면 14강·8강 대진에 들어갑니다. 목록에서 고르거나 직접 써도 됩니다. 대진·결과 탭에서 경기마다 "팀 입력"으로 바로 적어도 됩니다.</p>
+ ${dl(c)}<div class="slots">${slotKeys.map(k=>`<label>${k}<input data-slot="${c+k}" list="dl${c}" autocomplete="off" placeholder="미정" value="${esc(SLOT[c+k]||'')}"></label>`).join('')}</div>
+ <div class="btns"><button type="button" id="slClr">추첨 입력 모두 지우기</button></div></div>`;
  $$('[data-rc]',v).forEach(b=>b.onclick=()=>{UI.rc=b.dataset.rc;saveUI();render()});
+ $$('[data-mr]',v).forEach(b=>b.onclick=()=>openMR(GROUPS.find(g=>g.k===b.dataset.mr)));
  $$('[data-rcp]',v).forEach(b=>b.onclick=()=>{const G=GROUPS.find(g=>g.k===b.dataset.rcp);copy(rankText(G,standings(G)))});
- $$('[data-slot]',v).forEach(s=>s.onchange=()=>{if(s.value)SLOT[s.dataset.slot]=s.value;else delete SLOT[s.dataset.slot];LS.set('slot',SLOT);toast('배정 저장')})}
+ $$('[data-slot]',v).forEach(s=>s.onchange=()=>{const x=s.value.trim();if(x)SLOT[s.dataset.slot]=x;else delete SLOT[s.dataset.slot];LS.set('slot',SLOT);toast('추첨 배정 저장')});
+ $('#slClr').onclick=()=>ask('추첨 입력 지우기',CAT[c]+' 본선 추첨 배정을 모두 지울까요?','지우기',()=>{Object.keys(SLOT).filter(k=>k[0]===c).forEach(k=>delete SLOT[k]);LS.set('slot',SLOT);render()},1)}
 
 /* 규정 */
 function hl(t,ws){const e=esc(t);if(!ws.length)return e;const re=new RegExp(ws.map(w=>esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'gi');return e.replace(re,x=>`<mark>${x}</mark>`)}
@@ -426,7 +453,8 @@ function rCheck(){const v=$('#v-check'),T=[[30,'타임아웃 30초'],[60,'서브
  $$('[data-ck]',v).forEach(x=>x.onchange=()=>{CHK[x.dataset.ck]=x.checked;LS.set('chk',CHK)});$('#cR').onclick=()=>{CHK={};LS.set('chk',CHK);rCheck()};
  $$('[data-sk]',v).forEach(b=>b.onclick=()=>{const k=b.dataset.sk;SET[k]=Math.max(0,Math.min(9,SET[k]+ +b.dataset.d));LS.set('set',SET);rCheck()});
  $('#cA').onclick=()=>{const t=Object.keys(RES).filter(id=>M[id]).sort().map(resText).join('\n');t?copy(t):toast('저장된 결과가 없습니다')};
- $('#cZ').onclick=()=>ask('전체 초기화','모든 경기 결과, 진행 기록, 추첨 배정을 지웁니다. 되돌릴 수 없습니다.','모두 지우기',()=>{RES={};OV={};SLOT={};L=null;HIST=[];['res','ov','slot'].forEach(k=>LS.set(k,{}));saveLive();render();toast('초기화했습니다')},1)}
+ $('#cZ').onclick=resetAll}
+function resetAll(){ask('정말 초기화할까요?','경기 결과, 진행 중인 경기, 직접 입력한 순위, 본선 추첨 입력, 체크리스트를 모두 지웁니다. 되돌릴 수 없습니다. (코트 선택·설정은 남습니다)','모두 지우기',()=>{RES={};OV={};SLOT={};MR={};CHK={};L=null;HIST=[];['res','ov','slot','mr','chk'].forEach(k=>LS.set(k,{}));saveLive();render();toast('초기화했습니다')},1)}
 
 /* 탭 */
 function go2(t){UI.tab=t;saveUI();render();scrollTo(0,0)}
@@ -435,6 +463,7 @@ function render(){const t=UI.tab;$$('.view').forEach(v=>v.hidden=v.id!=='v-'+t);
  if(t==='live')rLive();else if(t==='list')rList();else if(t==='rank')rRank();else if(t==='rules')rRules();else rCheck()}
 $$('#nav button').forEach(b=>b.onclick=()=>go2(b.dataset.tab));
 $('#ctBtn').onclick=()=>go2('list');
+$('#rstBtn').onclick=resetAll;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mdl').hidden&&!$('#mdl').dataset.nb)close()});
 const boot=d=>{if(!L&&d&&d.L)L=d.L;render()};
 try{window.claude?.hot?.snapshot?.(()=>({L}))}catch(e){}
