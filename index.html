@@ -198,6 +198,7 @@ const RULES=[
 ['대회','선수 교체 (대회 합의)','세트당 3회. 처음 교체한 선수와만 1:1로 교체 가능.\n나갔던 선수가 같은 상대와 다시 교체되어 들어오는 왕복이 1회. 세트별로 독립(새 세트에 초기화).',1],
 ['대회','세트 시작 라인업','새 세트가 시작되면 경기 전 제출한 라인업대로 주전 9명이 코트에 위치해야 함.',1],
 ['대회','점수·세트','8강까지 15점 3세트(2세트 선승), 4강·결승은 21점 3세트. 듀스는 2점 차가 날 때까지.',1],
+['대회','세트별 첫 서브','1세트: 주장 호출해 결정. 2세트: 1세트에 리시브한 팀. 3세트: 2세트 마지막 랠리에 서브하지 않은 팀(추첨 아님). 앱이 기본으로 골라 줌.',1],
 ['대회','타임아웃 (앱 기본값)','요강에 횟수가 없어 앱 기본값: 15점 경기 세트당 1회, 21점 경기 세트당 2회, 30초. 현장 공지가 다르면 체크 탭 설정에서 바꾸세요.',1],
 ['대회','유니폼','완벽히 동일한 유니폼이 아니어도 경기 참여 가능.',0],
 ['대회','서브 타순 확인','심판 2명으로 양팀 서브 타순을 모두 확인하기 어려움 → 각 팀 후보선수나 대기팀이 상대팀 서브 타순을 크로스로 확인(대표자 안내 사항). 부심은 가능한 범위에서 확인. 작년 네트터치·서브순서 민원 있었음.',1],
@@ -280,12 +281,12 @@ function startMatch(id){const go=()=>{L={id,sets:[],cur:-1,swap:false,lineup:{a:
  if(L&&!L.over&&L.id!==id&&L.sets.some(S=>S.a||S.b))ask('진행 중인 경기가 있습니다',label(M[L.id])+' 기록을 지우고 새 경기를 시작할까요?','새 경기 시작',go,1);
  else if(L&&L.id===id&&!L.over)go2('live');
  else if(RES[id])ask('이미 결과가 있는 경기','새로 진행하면 저장할 때 기존 결과를 덮어씁니다.','새로 진행',go);else go()}
-function pickServe(){const m=M[L.id],n=L.sets.length+1,prev=L.sets[0];const def=n===2&&prev?other(prev.first):null;
- modal(`<h3>${n}세트 첫 서브</h3><p class="muted">${n===1?'주장 호출 → 서브·코트 결정':n===2?'2세트는 1세트에 리시브한 팀이 서브(기본)':'3세트는 다시 추첨'} · 세트마다 코트 교대</p><div class="btns fs">${['a','b'].map(s=>`<button type="button" data-fs="${s}" class="${def===s?'pri':''}">${esc(nm(m,s))}</button>`).join('')}</div>${n>1?'<div class="btns"><button type="button" id="psU">마지막 득점 취소</button></div>':''}`,c=>{
+function pickServe(){const m=M[L.id],n=L.sets.length+1,p1=L.sets[0],p2=L.sets[1];const def=n===2&&p1?other(p1.first):n===3&&p2&&p2.ls?other(p2.ls):null;
+ modal(`<h3>${n}세트 첫 서브</h3><p class="muted">${n===1?'주장 호출 → 서브·코트 결정':n===2?'2세트는 1세트에 리시브한 팀이 서브(기본)':'3세트는 2세트 마지막 랠리에 서브하지 않은 팀이 서브(기본)'+(def?' → '+esc(nm(m,def)):'')} · 세트마다 코트 교대</p><div class="btns fs">${['a','b'].map(s=>`<button type="button" data-fs="${s}" class="${def===s?'pri':''}">${esc(nm(m,s))}</button>`).join('')}</div>${n>1?'<div class="btns"><button type="button" id="psU">마지막 득점 취소</button></div>':''}`,c=>{
   $$('[data-fs]',c).forEach(b=>b.onclick=()=>{close();const f=b.dataset.fs;act(()=>{L.sets.push(newSet(f));L.cur=L.sets.length-1;if(L.cur>0)L.swap=!L.swap},`${n}세트 시작 — ${nm(m,f)} 서브`)});
   const u=$('#psU',c);if(u)u.onclick=()=>{close();undo()}},true)}
 function point(s){if(!L||L.over)return;const S=cur();if(!S)return pickServe();if(setWon(S))return setEnd();const m=M[L.id];let cc=false;
- act(()=>{S[s]++;if(S.serve!==s){S.serve=s;S.cnt[s]++}if(L.cur===2&&!S.cc&&Math.max(S.a,S.b)>=(m.pts===21?11:8)){S.cc=true;L.swap=!L.swap;cc=true}},()=>`${nm(m,s)} 득점 ${S.a}:${S.b}`+(cc?' · 코트 교대':''));
+ act(()=>{S.ls=S.serve;S[s]++;if(S.serve!==s){S.serve=s;S.cnt[s]++}if(L.cur===2&&!S.cc&&Math.max(S.a,S.b)>=(m.pts===21?11:8)){S.cc=true;L.swap=!L.swap;cc=true}},()=>`${nm(m,s)} 득점 ${S.a}:${S.b}`+(cc?' · 코트 교대':''));
  if(cc){beep(2);vib([200,80,200]);modal(`<div class="big">코트 교대</div><p style="text-align:center">3세트 ${m.pts===21?11:8}점 도달 (${S.a}:${S.b})<br>화면 좌우도 바꿨습니다.</p><div class="btns"><button class="pri" data-close type="button">확인</button></div>`)}
  if(setWon(S))setEnd()}
 function setEnd(){const m=M[L.id],S=cur(),w=setWon(S),W=wins();
