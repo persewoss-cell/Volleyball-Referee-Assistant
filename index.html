@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>배구 심판 도우미</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool held courtside: loud, legible, nothing to misread
+   IDEA a gymnasium scoreboard bolted onto the referee's paper scoresheet
+   PICTURE the live two-team scoreboard, huge numerals, serve and timeout state on each half
+   COLOUR plain white / near-black ground, court blue for team A, court orange for team B, red for warnings
+   TYPE Archivo 800 numerals + Noto Sans KR
+   LAYOUT phone first: header, scoreboard halves side by side, action rows, log; tab bar at the foot */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--ink:light-dark(#121418,#f1f2f4);--mut:light-dark(#5d6470,#a3a9b4);--line:light-dark(#e2e4e8,#2a2e37);--soft:light-dark(#f3f4f6,#1a1d24);--A:#1d4ed8;--B:#e2580c;--bad:light-dark(#c81e1e,#ff5a5a);--ok:light-dark(#0b7a43,#3fcf85);--hi:light-dark(#fff1a8,#5a4b00)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--soft);border-radius:10px;min-height:44px;padding:0 12px;font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--A);outline-offset:2px}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45}
+input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:6px 10px;width:100%}
+h2{font-size:22px;line-height:1.2;margin:4px 0 12px}
+h3{font-size:18px;margin:0 0 8px}
+.muted{color:var(--mut);font-size:14px}
+.err{color:var(--bad);font-weight:700;font-size:14px;margin:6px 0 0}
+header{background:var(--A);color:#fff;padding:10px max(16px,env(safe-area-inset-left)) 10px max(16px,env(safe-area-inset-right));padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+header b{font-size:17px;font-weight:900;letter-spacing:-.02em}
+header small{display:block;font-size:12px;opacity:.85}
+header .ct{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;font-size:13px;min-height:36px;white-space:nowrap}
+main{padding:12px 16px calc(150px + env(safe-area-inset-bottom));max-width:900px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+nav button{border:0;background:none;border-radius:0;font-size:12px;font-weight:700;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:56px}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+nav button.on{color:var(--A)}
+.view[hidden]{display:none}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btns button{flex:1 1 120px}
+.pri{background:var(--A);color:#fff;border-color:var(--A)}
+.warn{background:var(--bad);color:#fff;border-color:var(--bad)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.pill.k{background:var(--hi);border-color:transparent}
+/* scoreboard */
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.mh b{font-size:16px}
+.sets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.sets span{font:700 14px Archivo,sans-serif;padding:3px 8px;border-radius:8px;background:var(--soft);white-space:nowrap}
+.sets span.c{background:var(--ink);color:var(--bg)}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tm{border-radius:16px;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;position:relative}
+.tm.a{background:var(--A)}.tm.b{background:var(--B)}
+.tm .tn{font-weight:900;font-size:clamp(15px,4.4vw,20px);line-height:1.2;min-height:2.4em;display:flex;align-items:center;gap:6px}
+.tm .sw{position:absolute;top:8px;right:10px;font:800 15px Archivo,sans-serif;background:rgba(0,0,0,.25);border-radius:8px;padding:0 8px}
+.sc{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:14px;font:800 clamp(80px,26vw,150px)/1 Archivo,sans-serif;min-height:clamp(140px,40vw,210px);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.srv{font-size:14px;font-weight:700;min-height:22px;display:flex;align-items:center;gap:6px}
+.ball{width:18px;height:18px;flex:none}
+.tb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.tb button{background:rgba(255,255,255,.18);border:0;color:#fff;font-size:14px;padding:0 4px;line-height:1.15}
+.tb button.no{background:rgba(0,0,0,.35);text-decoration:line-through}
+.tb .mn{grid-column:1/-1;min-height:36px;font-size:13px;background:rgba(0,0,0,.18)}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.tools button{font-size:13px;padding:0 4px}
+.tools .ud{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.flash{animation:fl .6s 2}
+@keyframes fl{50%{filter:brightness(.4)}}
+.log{list-style:none;margin:0;padding:0;font-size:14px}
+.log li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.log time{color:var(--mut);font-variant-numeric:tabular-nums;flex:none}
+/* lists */
+.mc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start}
+.mc .no{font:800 28px/1 Archivo,sans-serif;color:var(--mut);width:1.6em;text-align:right}
+.mc .vs{font-weight:700;font-size:17px}
+.mc .vs i{font-style:normal;color:var(--mut);font-weight:400;padding:0 4px}
+.cer{text-align:center;color:var(--mut);font-weight:700;padding:10px;border:1px dashed var(--line);border-radius:14px;margin-bottom:12px}
+.done{color:var(--ok);font-weight:700}
+.live{color:var(--bad);font-weight:700}
+/* table */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mut);font-weight:700}
+td.t,th.t{text-align:left;white-space:normal}
+tr.q td{background:color-mix(in srgb,var(--A) 9%,transparent)}
+.rk{font:800 18px Archivo,sans-serif}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.slots label{font-size:13px;font-weight:700}
+/* rules */
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:8px 0 12px}
+.chips button{flex:none;min-height:38px;font-size:14px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rule h3{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.rule p{margin:4px 0}
+.rule.key{border-color:var(--A);border-width:2px}
+mark{background:var(--hi);color:inherit;border-radius:3px}
+/* check */
+.ck label{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.ck input{width:24px;height:24px;min-height:24px;flex:none;margin-top:1px;accent-color:var(--A)}
+.ck input:checked+span{color:var(--mut);text-decoration:line-through}
+.tg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stp{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 0}
+.stp div{display:flex;align-items:center;gap:6px}
+.stp b{font:800 20px Archivo,sans-serif;width:1.5em;text-align:center}
+.stp button{width:44px;padding:0}
+/* overlays */
+.mdl{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:12px}
+.mdl[hidden]{display:none}
+.mdl .card{width:100%;max-width:520px;max-height:88vh;overflow:auto;margin:0 0 env(safe-area-inset-bottom)}
+@media(min-width:700px){.mdl{align-items:center}}
+.big{font:800 clamp(40px,12vw,64px)/1.05 Archivo,"Noto Sans KR",sans-serif;text-align:center;margin:8px 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.two label{font-size:14px;font-weight:700}
+.lu{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center}
+.lu input{min-height:40px;text-align:center;padding:4px}
+.fs button{min-height:64px;font-size:17px}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:60;max-width:92vw;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#toast.bad{background:var(--bad);color:#fff}
+#toast[hidden]{display:none}
+#tmr{position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:10px;z-index:30;max-width:620px;margin:0 auto}
+#tmr[hidden]{display:none}
+#tmr .tt{font:800 34px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums}
+#tmr .tl{font-size:13px;font-weight:700;flex:1;line-height:1.2}
+#tmr button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent);min-height:40px;padding:0 10px;font-size:13px}
+#tmr.end{background:var(--bad)}
+@media(prefers-reduced-motion:reduce){.flash{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><b>배구 심판 도우미</b><small>제26회 순천교직자배구대회 · 12.5(토) 09:00</small></div>
+  <button class="ct" id="ctBtn" type="button">코트 선택</button>
+</header>
+<main>
+  <section class="view" id="v-live"></section>
+  <section class="view" id="v-list" hidden></section>
+  <section class="view" id="v-rank" hidden></section>
+  <section class="view" id="v-rules" hidden></section>
+  <section class="view" id="v-check" hidden></section>
+</main>
+<div id="tmr" hidden><div class="tt" id="tmT">0:30</div><div class="tl" id="tmL"></div><button id="tmP" type="button">일시정지</button><button id="tmA" type="button">+30초</button><button id="tmX" type="button">닫기</button></div>
+<nav id="nav">
+  <button data-tab="live" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3c3 3 3 15 0 18M3.5 9c5 1 12 1 17 0M4 16c5-2 11-2 16 0"/></svg>경기</button>
+  <button data-tab="list" type="button"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>대진·결과</button>
+  <button data-tab="rank" type="button"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>순위</button>
+  <button data-tab="rules" type="button"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>규정</button>
+  <button data-tab="check" type="button"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>체크·타이머</button>
+</nav>
+<div class="mdl" id="mdl" hidden><div class="card" id="mdc" role="dialog" aria-modal="true"></div></div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('vra_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('vra_'+k,JSON.stringify(v))}catch(e){}}};
+const hm=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const CAT={M:'남자부',W:'여자부'};
+const S1='순천시배구협회 심판, 순천시교직원배구회', S2='순천시교직원배구회';
+
+/* 대진표 (제26회 순천교직자배구대회) */
+const DEF=[
+['M','A','신대초 체육관',S1,[['매안 I','신대'],['신대','남산 N'],['남산 N','매안 I'],['마1','라2','14강'],['바1','다2','14강'],['W:MA4','W:MA5','8강']]],
+['M','B','팔마초 체육관',S1,[['동명','선혜'],['선혜','팔마'],['팔마','동명'],['나2','가2','14강'],['W:MB4','사1','8강']]],
+['M','C','동산초 체육관',S1,[['좌야','동산'],['동산','순천성남'],['순천성남','좌야']]],
+['M','D','조례초 체육관',S1,[['매안 B','순천조례'],['순천조례','별량-연향'],['별량-연향','매안 B'],['다1','마2','14강'],['W:MD4','라1','8강']]],
+['M','E','순천왕조초 체육관',S1,[['순천부영','왕조-신흥'],['왕조-신흥','남산 S'],['남산 S','순천부영']]],
+['M','F','순천율산초 체육관',S1,[['순천왕운','순천율산'],['순천율산','이수-도사'],['이수-도사','순천왕운']]],
+['M','G','팔마체육관',S1,[['순천대석','순천용당'],null,['순천용당','순천교육지원청'],['순천교육지원청','순천대석'],['가1','사2','14강'],['나1','바2','14강'],['W:MG5','W:MG6','8강'],['W:MG7','W:MD5','4강'],['W:MA6','W:MB5','4강'],['W:MG8','W:MG9','결승']]],
+['W','A','좌야초 체육관',S2,[['순천용당','동명'],['좌야','팔마'],['순천용당','좌야'],['동명','팔마'],['순천용당','팔마'],['동명','좌야'],['다1','나2','8강'],['라1','가2','8강']]],
+['W','B','순천삼산초 체육관',S2,[['왕조-삼산','순천북'],['순천향림','동산'],['왕조-삼산','순천향림'],['순천북','동산'],['왕조-삼산','동산'],['순천북','순천향림']]],
+['W','C','팔마체육관',S2,[['신대','순천대석'],null,['순천남산','순천신흥'],['순천대석','매안'],['순천신흥','선혜'],['매안','신대'],['선혜','순천남산'],['가1','라2','8강'],['나1','다2','8강'],['W:WC8','W:WC9','4강'],['W:WA7','W:WA8','4강'],['W:WC10','W:WC11','결승']]]
+];
+const M={}, COURTS=[];
+DEF.forEach(([c,g,venue,staff,list])=>{const ck=c+g;const items=list.map((x,i)=>{const no=i+1,id=ck+no;if(!x)return{id,no,cer:true};const rd=x[2]||'예선';return M[id]={id,no,c,g,ck,venue,a:x[0],b:x[1],rd,pts:(rd==='4강'||rd==='결승')?21:15}});COURTS.push({ck,c,g,venue,staff,items})});
+M.WC10.note='대진표에는 "7번·8번 경기 승자"로 적혀 있어 이 코트 8·9번(8강) 승자로 넣었습니다. 다르면 결과 입력에서 팀명을 고치세요.';
+M.WC11.note='좌야초 체육관 7·8번(여자 8강) 승자끼리 경기';
+const GROUPS=[];
+COURTS.forEach(ct=>{const pre=ct.items.filter(m=>!m.cer&&m.rd==='예선');if(!pre.length)return;const comps=[];
+ pre.forEach(m=>{let ca=comps.find(s=>s.t.has(m.a)),cb=comps.find(s=>s.t.has(m.b));
+  if(ca&&cb&&ca!==cb){cb.t.forEach(t=>ca.t.add(t));ca.ms.push(...cb.ms);comps.splice(comps.indexOf(cb),1);cb=ca}
+  let s=ca||cb;if(!s){s={t:new Set(),ms:[]};comps.push(s)}s.t.add(m.a);s.t.add(m.b);s.ms.push(m)});
+ comps.forEach((s,i)=>GROUPS.push({k:ct.ck+(comps.length>1?'-'+(i+1):''),c:ct.c,name:ct.g+'조'+(comps.length>1?'-'+(i+1):''),venue:ct.venue,teams:[...s.t],ms:s.ms}))});
+
+/* 규정 */
+const RULES=[
+['대회','더블컨택 (대회 합의)','팀의 초구(서브 리시브, 랠리 중 디그 포함)에 한해 "한 동작" 과정에서 공이 신체 여러 부위에 연속으로 닿는 것은 정상 플레이.\n2구·3구에서 명백히 두 번(따로 치거나 다른 부위) 닿으면 반칙. 두 손 동시 오버토스의 "따닥"은 생활체육 관례상 더블로 보지 않음.\n심판 고유 권한 → 합의(항의) 불가 항목.',1],
+['대회','캐치볼 (홀딩) (대회 합의)','공이 순간적으로 멈춤이 있을 때만 캐치볼. 손바닥으로 공을 타격해 올리는 것은 반칙 아님.\n심판 고유 권한 → 합의(항의) 불가 항목.',1],
+['대회','중앙선 침범 (대회 합의)','발(발바닥 전체)이 중앙선을 완전히 넘어갔을 때만 반칙.\n발이 넘어가지 않았더라도 충돌 등 위험 상황이면 노볼(재경기) 가능. 큰 부상으로 이어지므로 안전 주의 안내.',1],
+['대회','선수 교체 (대회 합의)','세트당 3회. 처음 교체한 선수와만 1:1로 교체 가능.\n나갔던 선수가 같은 상대와 다시 교체되어 들어오는 왕복이 1회. 세트별로 독립(새 세트에 초기화).',1],
+['대회','세트 시작 라인업','새 세트가 시작되면 경기 전 제출한 라인업대로 주전 9명이 코트에 위치해야 함.',1],
+['대회','점수·세트','8강까지 15점 3세트(2세트 선승), 4강·결승은 21점 3세트. 듀스는 2점 차가 날 때까지.',1],
+['대회','타임아웃 (앱 기본값)','요강에 횟수가 없어 앱 기본값: 15점 경기 세트당 1회, 21점 경기 세트당 2회, 30초. 현장 공지가 다르면 체크 탭 설정에서 바꾸세요.',1],
+['대회','유니폼','완벽히 동일한 유니폼이 아니어도 경기 참여 가능.',0],
+['대회','서브 타순 확인','심판 2명으로 양팀 서브 타순을 모두 확인하기 어려움 → 각 팀 후보선수나 대기팀이 상대팀 서브 타순을 크로스로 확인(대표자 안내 사항). 부심은 가능한 범위에서 확인. 작년 네트터치·서브순서 민원 있었음.',1],
+['대회','선심·기록석','선심은 따로 지정하지 않음. 경기 없는 대기팀(학교)에서 선심 협조, 각 팀 후보 또는 대기팀에서 기록석 1명씩(서브 타순·점수판).',0],
+['진행','경기 시작 시각','12월 5일(토) 09:00 정각 시작. 팔마체육관은 식전 1경기 후 개회식, 이어서 2경기 진행.',0],
+['진행','경기 사이 10분','각 경기 종료 10분 뒤 다음 경기 시작. 경기 종료 시 심판이 다음 경기 팀 주장들을 불러 서브와 코트를 정함.',1],
+['진행','연습 시간','공격 연습 각 팀 3분, 서브 연습 1분. 서브팀 코트에서 서브팀이 먼저 레프트 공격 연습(3부리그와 동일).',1],
+['진행','결과지 작성','각 조 1·2위를 정확히 가리기 위해 경기 결과지(세트 점수 전부) 필히 작성. 세 팀 모두 1승 1패가 되면 세트·점수 득실로 가려야 함.',1],
+['진행','예선 후 조 추첨','예선 종료 후 대표자 단톡방에 링크를 보내 온라인 조 추첨. 조 2위팀은 1위팀 추첨 결과에 따라 자동 배정. 추첨 결과에 따라 해당 체육관으로 이동, 4강은 팔마체육관.',0],
+['진행','순위 결정 (앱 기준)','승수 → 2팀 동률이면 승자승 → 세트득실률(얻은 세트÷잃은 세트) → 점수득실률(얻은 점수÷잃은 점수). 3팀 동률은 득실률부터, 그 뒤 2팀이 남으면 승자승.',0],
+['진행','심판 배정','남자부 경기는 공인심판 1명씩 배정. 호루라기는 순교배회에서 준비.',0],
+['9인제','9인제 기본 (요약)','로테이션이 없고 포지션(전위·후위) 제한이 없음. 서브는 제출한 서브 순서대로, 서브권을 얻을 때마다 다음 순서 선수가 서브. 리베로 없음.\n※ 이 탭의 9인제 항목은 요약입니다. 판정이 애매하면 정식 9인제 경기규칙과 대회 합의 사항이 우선.',0],
+['9인제','서브 순서 위반','순서가 아닌 선수가 서브하면 반칙 → 상대팀 득점·서브권. 앱의 경기 화면에서 현재 서버와 다음 서버 순번을 볼 수 있음(라인업 입력 시 등번호 표시).',0],
+['9인제','터치 횟수','한 팀은 3회 이내에 상대 코트로 넘겨야 함. 볼이 네트에 닿은 경우 1회 더(최대 4회) 허용되는 것이 9인제의 특징. 블로킹 접촉도 횟수에 포함.',0],
+['9인제','네트 터치','플레이 중 선수가 네트에 닿으면 반칙. 작년 민원 항목이므로 특히 주의.',0],
+['9인제','코트 교대','세트마다 코트를 바꿈. 3세트는 한 팀이 8점(15점 경기)·11점(21점 경기)에 먼저 도달하면 코트 교대 — 앱이 자동으로 알려줌.',0],
+['9인제','인·아웃','볼이 라인에 닿으면 인. 안테나 바깥으로 넘어오거나 안테나·지주에 닿으면 아웃.',0],
+['9인제','오버네트','상대 코트 공간에 있는 볼을 상대의 플레이 전에 건드려 방해하면 반칙.',0],
+['수신호','득점 / 서브권','득점(서브권) 팀 쪽 팔을 옆으로 들어 올림.',0],
+['수신호','서브 허가','서브할 방향으로 손을 흔들어 지시하며 휘슬.',0],
+['수신호','인 / 아웃','인: 팔을 뻗어 손바닥으로 코트 바닥을 가리킴. 아웃: 양팔을 팔꿈치 굽혀 세우고 손바닥을 몸쪽으로.',0],
+['수신호','터치아웃','한 손 손바닥을 세우고 다른 손 손가락 끝으로 스치듯 문지름.',0],
+['수신호','캐치볼 / 더블컨택','캐치볼: 손바닥을 위로 하여 천천히 들어 올림. 더블컨택: 손가락 2개를 펴서 들어 보임.',0],
+['수신호','포히트','팔을 들어 손가락 4개를 펴 보임(9인제는 네트 접촉 시 횟수 예외 주의).',0],
+['수신호','네트 터치 / 오버네트','네트 터치: 반칙한 쪽 네트를 손으로 가리킴. 오버네트: 손바닥을 아래로 하여 네트 위로 넘김.',0],
+['수신호','중앙선 침범','중앙선을 손가락으로 가리킴.',0],
+['수신호','타임아웃 / 교체','타임아웃: 한 손바닥을 다른 손 손가락 위에 대어 T자. 교체: 양 팔뚝을 몸 앞에서 돌림.',0],
+['수신호','노카운트 (재경기)','양손 엄지를 세워 들어 올림.',0]
+].map(([k,t,b,key])=>({k,t,b,key}));
+
+/* 상태 */
+let RES=LS.get('res',{}),OV=LS.get('ov',{}),SLOT=LS.get('slot',{}),SET=LS.get('set',{to15:1,to21:2,sub:3}),L=LS.get('live',null),HIST=LS.get('hist',[]),CHK=LS.get('chk',{}),UI=LS.get('ui',{tab:'live',court:'MA',rc:'M',rf:'all',q:''});
+const saveLive=()=>{LS.set('live',L);LS.set('hist',HIST.slice(-150))};
+const saveRes=()=>LS.set('res',RES), saveUI=()=>LS.set('ui',UI);
+
+/* 이름 */
+const SLR=/^[가나다라마바사][12]$/;
+function winner(id){const r=RES[id];if(!r)return null;let a=0,b=0;r.sets.forEach(([x,y])=>{if(x>y)a++;else if(y>x)b++});return a>=2&&a>b?'a':b>=2&&b>a?'b':null}
+function nm(m,s){const o=OV[m.id]?.[s];if(o)return o;const r=m[s];
+ if(r.startsWith('W:')){const w=M[r.slice(2)],ws=winner(w.id);return ws?nm(w,ws):w.venue.replace(' 체육관','')+' '+w.no+'경기 승자'}
+ if(SLR.test(r)){const t=SLOT[m.c+r];return t||r+' (추첨)'}return r}
+const slotTag=(m,s)=>SLR.test(m[s])&&!OV[m.id]?.[s]&&SLOT[m.c+m[s]]?m[s]:'';
+const label=m=>`${CAT[m.c]} ${m.g}조 ${m.no}경기 · ${m.rd}`;
+const toMax=m=>m.pts===21?SET.to21:SET.to15;
+const other=s=>s==='a'?'b':'a';
+const cur=()=>L&&L.sets[L.cur];
+function resText(id){const m=M[id],r=RES[id];if(!r)return'';let a=0,b=0;r.sets.forEach(([x,y])=>x>y?a++:y>x&&b++);return `[${CAT[m.c]} ${m.g}조 ${m.no}경기 ${m.rd}] ${nm(m,'a')} ${a} : ${b} ${nm(m,'b')} (${r.sets.map(s=>s.join('-')).join(', ')})`}
+
+/* 공통 UI */
+let tT;
+function toast(t,bad){const e=$('#toast');e.textContent=t;e.className=bad?'bad':'';e.hidden=false;clearTimeout(tT);tT=setTimeout(()=>e.hidden=true,bad?3200:1800);if(bad)vib([120,60,120])}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function modal(html,bind,noBackdrop){const d=$('#mdl');$('#mdc').innerHTML=html;d.hidden=false;d.dataset.nb=noBackdrop?1:'';$$('[data-close]',d).forEach(b=>b.onclick=close);bind&&bind($('#mdc'));const f=$('input,button.pri',$('#mdc'));f&&f.focus({preventScroll:true})}
+function close(){$('#mdl').hidden=true;$('#mdc').innerHTML=''}
+$('#mdl').addEventListener('click',e=>{if(e.target.id==='mdl'&&!e.currentTarget.dataset.nb)close()});
+function copy(t){const show=()=>modal(`<h3>아래 내용을 길게 눌러 복사하세요</h3><textarea rows="8" readonly id="cpT">${esc(t)}</textarea><div class="btns"><button data-close type="button">닫기</button></div>`,c=>{const x=$('#cpT',c);x.focus();x.select()});
+ try{navigator.clipboard.writeText(t).then(()=>toast('복사했습니다 — 단톡방에 붙여넣기'),show)}catch(e){show()}}
+function ask(title,body,okText,fn,danger){modal(`<h3>${esc(title)}</h3><p>${esc(body)}</p><div class="btns"><button class="${danger?'warn':'pri'}" id="askOk" type="button">${esc(okText)}</button><button data-close type="button">취소</button></div>`,c=>$('#askOk',c).onclick=()=>{close();fn()})}
+
+/* 타이머 */
+let TM=null,tmI=null,AC=null;
+function beep(n=3){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1046;o.connect(g);g.connect(AC.destination);const t=AC.currentTime+i*.35;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.3)}}catch(e){}}
+function timer(sec,lab,queue=[]){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}TM={end:Date.now()+sec*1000,lab,queue,pause:0,done:false};$('#tmr').hidden=false;clearInterval(tmI);tmI=setInterval(tick,250);tick()}
+function tick(){if(!TM)return;const left=TM.pause||Math.max(0,TM.end-Date.now()),s=Math.ceil(left/1000);
+ $('#tmT').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#tmL').textContent=TM.done?TM.lab+' — 종료':TM.lab+(TM.queue.length?' → 다음: '+TM.queue[0][1]:'');
+ $('#tmr').classList.toggle('end',TM.done);$('#tmP').textContent=TM.pause?'계속':'일시정지';
+ if(!TM.pause&&!TM.done&&left<=0){beep();vib([300,100,300]);if(TM.queue.length){const[q,l]=TM.queue.shift();TM.end=Date.now()+q*1000;TM.lab=l;toast(l+' 시작')}else{TM.done=true;toast(TM.lab+' 종료',true)}}}
+$('#tmP').onclick=()=>{if(!TM||TM.done)return;if(TM.pause){TM.end=Date.now()+TM.pause;TM.pause=0}else TM.pause=Math.max(1,TM.end-Date.now());tick()};
+$('#tmA').onclick=()=>{if(!TM)return;if(TM.done){TM.done=false;TM.end=Date.now()+30000}else if(TM.pause)TM.pause+=30000;else TM.end+=30000;tick()};
+$('#tmX').onclick=()=>{clearInterval(tmI);TM=null;$('#tmr').hidden=true};
+const PRAC=()=>timer(180,'공격 연습 ① 서브팀 (서브팀 코트, 레프트)',[[180,'공격 연습 ② 리시브팀'],[60,'서브 연습 (양팀)']]);
+
+/* 경기 진행 */
+function act(fn,msg){HIST.push(JSON.stringify(L));if(HIST.length>300)HIST.shift();fn();const t=typeof msg==='function'?msg():msg;if(t)L.log.push({t:hm(),m:t});saveLive();render()}
+function undo(){if(!HIST.length)return toast('되돌릴 기록이 없습니다');L=JSON.parse(HIST.pop());saveLive();render();toast('한 단계 되돌렸습니다')}
+function newSet(f){return{a:0,b:0,serve:f,first:f,to:{a:0,b:0},subs:{a:[],b:[]},cnt:{a:f==='a'?1:0,b:f==='b'?1:0},cc:false}}
+const setWon=S=>{const p=M[L.id].pts;return S.a>=p&&S.a-S.b>=2?'a':S.b>=p&&S.b-S.a>=2?'b':null};
+function wins(){const w={a:0,b:0};L.sets.forEach(S=>{const x=setWon(S);if(x)w[x]++});return w}
+function startMatch(id){const go=()=>{L={id,sets:[],cur:-1,swap:false,lineup:{a:[],b:[]},log:[],over:false};HIST=[];saveLive();go2('live');pickServe()};
+ if(L&&!L.over&&L.id!==id&&L.sets.some(S=>S.a||S.b))ask('진행 중인 경기가 있습니다',label(M[L.id])+' 기록을 지우고 새 경기를 시작할까요?','새 경기 시작',go,1);
+ else if(L&&L.id===id&&!L.over)go2('live');
+ else if(RES[id])ask('이미 결과가 있는 경기','새로 진행하면 저장할 때 기존 결과를 덮어씁니다.','새로 진행',go);else go()}
+function pickServe(){const m=M[L.id],n=L.sets.length+1,prev=L.sets[0];const def=n===2&&prev?other(prev.first):null;
+ modal(`<h3>${n}세트 첫 서브</h3><p class="muted">${n===1?'주장 호출 → 서브·코트 결정':n===2?'2세트는 1세트에 리시브한 팀이 서브(기본)':'3세트는 다시 추첨'} · 세트마다 코트 교대</p><div class="btns fs">${['a','b'].map(s=>`<button type="button" data-fs="${s}" class="${def===s?'pri':''}">${esc(nm(m,s))}</button>`).join('')}</div>${n>1?'<div class="btns"><button type="button" id="psU">마지막 득점 취소</button></div>':''}`,c=>{
+  $$('[data-fs]',c).forEach(b=>b.onclick=()=>{close();const f=b.dataset.fs;act(()=>{L.sets.push(newSet(f));L.cur=L.sets.length-1;if(L.cur>0)L.swap=!L.swap},`${n}세트 시작 — ${nm(m,f)} 서브`)});
+  const u=$('#psU',c);if(u)u.onclick=()=>{close();undo()}},true)}
+function point(s){if(!L||L.over)return;const S=cur();if(!S)return pickServe();if(setWon(S))return setEnd();const m=M[L.id];let cc=false;
+ act(()=>{S[s]++;if(S.serve!==s){S.serve=s;S.cnt[s]++}if(L.cur===2&&!S.cc&&Math.max(S.a,S.b)>=(m.pts===21?11:8)){S.cc=true;L.swap=!L.swap;cc=true}},()=>`${nm(m,s)} 득점 ${S.a}:${S.b}`+(cc?' · 코트 교대':''));
+ if(cc){beep(2);vib([200,80,200]);modal(`<div class="big">코트 교대</div><p style="text-align:center">3세트 ${m.pts===21?11:8}점 도달 (${S.a}:${S.b})<br>화면 좌우도 바꿨습니다.</p><div class="btns"><button class="pri" data-close type="button">확인</button></div>`)}
+ if(setWon(S))setEnd()}
+function setEnd(){const m=M[L.id],S=cur(),w=setWon(S),W=wins();
+ if(W[w]>=2){const sets=L.sets.map(x=>x.a+'-'+x.b).join(', ');
+  modal(`<h3>경기 종료</h3><div class="big">${W.a} : ${W.b}</div><p style="text-align:center"><b>${esc(nm(m,w))}</b> 승리<br><span class="muted">${esc(sets)}</span></p><div class="btns"><button class="pri" id="seS" type="button">결과 저장</button><button id="seU" type="button">마지막 득점 취소</button></div>`,c=>{
+   $('#seS',c).onclick=()=>{RES[L.id]={sets:L.sets.map(x=>[x.a,x.b]),t:Date.now()};saveRes();act(()=>{L.over=true},'경기 종료 · 결과 저장');afterMatch(L.id)};
+   $('#seU',c).onclick=()=>{close();undo()}},true)}
+ else{toast(`${L.cur+1}세트 종료 — ${nm(m,w)} ${S[w]}:${S[other(w)]}`);pickServe()}}
+function afterMatch(id){modal(`<h3>결과 저장 완료</h3><p>${esc(resText(id))}</p><p class="muted">결과지에도 세트 점수를 꼭 적어 주세요. 다음 경기 주장을 불러 서브·코트를 정하세요.</p><div class="btns"><button class="pri" id="amC" type="button">결과 복사</button><button id="amT" type="button">10분 타이머</button><button id="amR" type="button">순위 보기</button><button data-close type="button">닫기</button></div>`,c=>{
+ $('#amC',c).onclick=()=>copy(resText(id));$('#amT',c).onclick=()=>{close();timer(600,'다음 경기까지 10분')};$('#amR',c).onclick=()=>{close();UI.rc=M[id].c;go2('rank')}})}
+function timeout(s){const S=cur();if(!S||L.over)return;const m=M[L.id],mx=toMax(m);
+ if(S.to[s]>=mx){toast(`${nm(m,s)} — 남은 타임아웃 없음 (세트당 ${mx}회 모두 사용)`,true);const p=$(`.tm.${s}`);if(p){p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash')}return}
+ act(()=>{S.to[s]++},()=>`${nm(m,s)} 타임아웃 (${S.to[s]}/${mx}) ${S.a}:${S.b}`);timer(30,`타임아웃 — ${nm(m,s)} (${S.to[s]}/${mx})`);
+ if(S.to[s]>=mx)setTimeout(()=>toast(`${nm(m,s)}: 이번 세트 타임아웃 더 없음`),900)}
+function checkSub(list,o,i,mx){const P={};list.forEach(p=>{if(p.o!=='?'){P[p.o]=p.i;P[p.i]=p.o}});
+ if(o&&i){if(o===i)return{err:'같은 번호입니다'};
+  const back=list.find(p=>p.i===o&&p.o===i&&!p.back);if(back)return{ret:back};
+  if(P[o]&&P[o]!==i)return{err:`#${o}번은 #${P[o]}번과만 교체할 수 있습니다 (1:1 교체)`};
+  if(P[i]&&P[i]!==o)return{err:`#${i}번은 #${P[i]}번과만 교체할 수 있습니다 (1:1 교체)`}}
+ if(list.length>=mx)return{err:`이번 세트 교체 ${mx}회를 모두 사용했습니다`};return{}}
+function openSub(s){const S=cur();if(!S||L.over)return;const m=M[L.id],mx=SET.sub,list=S.subs[s];
+ modal(`<h3>${esc(nm(m,s))} 선수 교체</h3><p class="muted">세트당 ${mx}회 · 처음 교체한 선수와만 1:1 · 나갔다 같은 선수와 다시 들어오는 왕복이 1회</p><p><b>사용 ${list.length} / ${mx}</b></p>
+ ${list.length?`<ul class="log">${list.map(p=>`<li><span>#${esc(p.o)} 나감 ⇄ #${esc(p.i)} 들어옴</span><span class="muted">${p.back?'복귀 완료':'교체 중'}</span></li>`).join('')}</ul>`:''}
+ <div class="two" style="margin-top:10px"><label>나가는 선수 번호<input id="so" inputmode="numeric" autocomplete="off"></label><label>들어오는 선수 번호<input id="si" inputmode="numeric" autocomplete="off"></label></div><p class="err" id="sErr"></p>
+ <div class="btns"><button class="pri" id="sOk" type="button">교체 기록</button><button data-close type="button">취소</button></div><p class="muted">번호 없이 기록해도 횟수는 셉니다. 복귀는 "나감=들어갔던 선수, 들어옴=원래 선수"로 적으면 횟수가 늘지 않습니다.</p>`,c=>{
+  $('#sOk',c).onclick=()=>{const o=$('#so',c).value.trim(),i=$('#si',c).value.trim(),r=checkSub(list,o,i,mx);if(r.err){$('#sErr',c).textContent=r.err;vib(150);return}close();
+   if(r.ret)act(()=>{r.ret.back=true},`${nm(m,s)} 교체 복귀 #${o}→#${i} (횟수 그대로 ${list.length}/${mx})`);
+   else act(()=>{list.push({o:o||'?',i:i||'?',back:false})},()=>`${nm(m,s)} 교체 ${o?'#'+o:''}→${i?'#'+i:''} (${list.length}/${mx})`);
+   if(r.ret)return;const n=list.length;if(n>=mx)setTimeout(()=>toast(`${nm(m,s)}: 이번 세트 교체 모두 사용`),700)}})}
+function openLineup(){const m=M[L.id],S=cur();
+ modal(`<h3>라인업 · 서브 순서</h3><p class="muted">제출한 라인업의 서브 순서대로 등번호를 넣으면 현재 서버 번호를 보여줍니다. 비워도 됩니다.</p>
+ <div class="lu"><span></span><b>${esc(nm(m,'a'))}</b><b>${esc(nm(m,'b'))}</b>${[...Array(9)].map((_,k)=>`<span class="muted">${k+1}</span><input id="la${k}" inputmode="numeric" value="${esc(L.lineup.a[k]||'')}"><input id="lb${k}" inputmode="numeric" value="${esc(L.lineup.b[k]||'')}">`).join('')}</div>
+ ${S?`<h3 style="margin-top:14px">현재 서브 순번 고치기</h3>${['a','b'].map(s=>`<div class="stp"><span>${esc(nm(m,s))}</span><div><button type="button" data-cn="${s}" data-d="-1">−</button><b id="cn${s}">${S.cnt[s]}</b><button type="button" data-cn="${s}" data-d="1">+</button></div></div>`).join('')}<p class="muted">순번 = 이번 세트에서 그 팀이 서브권을 가져온 횟수 (첫 서브 팀은 1부터)</p>`:''}
+ <div class="btns"><button class="pri" id="luOk" type="button">저장</button><button data-close type="button">취소</button></div>`,c=>{
+  const cn=S?{...S.cnt}:null;$$('[data-cn]',c).forEach(b=>b.onclick=()=>{const s=b.dataset.cn;cn[s]=Math.max(0,cn[s]+ +b.dataset.d);$('#cn'+s,c).textContent=cn[s]});
+  $('#luOk',c).onclick=()=>{const la=[...Array(9)].map((_,k)=>$('#la'+k,c).value.trim()),lb=[...Array(9)].map((_,k)=>$('#lb'+k,c).value.trim());close();act(()=>{L.lineup={a:la,b:lb};if(S)S.cnt=cn},'라인업·서브 순번 수정')}})}
+function srvText(s,S){const n=S.cnt[s],serving=S.serve===s,idx=serving?(n-1)%9:n%9,num=L.lineup[s][idx];return (serving?'서브 · ':'다음 서브 · ')+(idx+1)+'번'+(num?' #'+num:'')}
+const BALL='<svg class="ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#fff"/><path d="M12 2c3 3 3 17 0 20M2.6 9c5.5 1.3 13 1.3 18.8 0M3.5 17c5-2.5 12-2.5 17 0" stroke="#1d1d1d" stroke-width="1.6" fill="none"/></svg>';
+
+/* 렌더 */
+function rLive(){const v=$('#v-live');
+ if(!L){v.innerHTML=`<h2>진행 중인 경기가 없습니다</h2><p class="muted">대진·결과 탭에서 맡은 코트의 경기를 골라 시작하세요.</p><div class="btns"><button class="pri" type="button" id="goL">경기 고르기</button></div>${rulesMini()}`;$('#goL').onclick=()=>go2('list');return}
+ const m=M[L.id],S=cur(),W=wins(),sd=L.swap?['b','a']:['a','b'],mx=toMax(m);
+ v.innerHTML=`<div class="mh"><b>${esc(label(m))}</b><span class="pill k">${m.pts}점 · 2세트 선승 · 타임 ${mx}회 · 교체 ${SET.sub}회</span></div>
+ <div class="sets">${L.sets.map((x,i)=>`<span class="${i===L.cur&&!L.over?'c':''}">${i+1}세트 ${x.a}:${x.b}</span>`).join('')||'<span>세트 시작 전</span>'}${L.over?'<span class="c">경기 종료</span>':''}</div>
+ <div class="board">${sd.map(s=>`<section class="tm ${s}"><div class="tn">${S&&S.serve===s?BALL:''}${esc(nm(m,s))}</div><span class="sw" title="세트">${W[s]}</span>
+  <button class="sc" type="button" data-pt="${s}" aria-label="${esc(nm(m,s))} 득점">${S?S[s]:0}</button>
+  <div class="srv">${S?esc(srvText(s,S)):''}</div>
+  <div class="tb"><button type="button" data-to="${s}" class="${S&&S.to[s]>=mx?'no':''}">타임 ${S?S.to[s]:0}/${mx}${S&&S.to[s]>=mx?'<br>없음':''}</button><button type="button" data-sub="${s}" class="${S&&S.subs[s].length>=SET.sub?'no':''}">교체 ${S?S.subs[s].length:0}/${SET.sub}</button><button type="button" class="mn" data-mn="${s}">점수 −1 정정</button></div></section>`).join('')}</div>
+ <div class="tools"><button type="button" class="ud" id="tU">되돌리기</button><button type="button" id="tS">좌우 바꾸기</button><button type="button" id="tL">라인업·서브순서</button><button type="button" id="tM">더보기</button></div>
+ ${!S&&!L.over?'<div class="btns"><button class="pri" type="button" id="tF">1세트 첫 서브 정하기</button></div>':''}
+ ${L.over?`<div class="card"><b>${esc(resText(L.id))}</b><div class="btns"><button type="button" class="pri" id="tC">결과 복사</button><button type="button" id="tN">다음 경기</button></div></div>`:''}
+ <h3>경기 기록</h3><ul class="log">${L.log.slice().reverse().slice(0,40).map(x=>`<li><time>${esc(x.t)}</time><span>${esc(x.m)}</span></li>`).join('')}</ul>`;
+ $$('[data-pt]',v).forEach(b=>b.onclick=()=>point(b.dataset.pt));
+ $$('[data-to]',v).forEach(b=>b.onclick=()=>timeout(b.dataset.to));
+ $$('[data-sub]',v).forEach(b=>b.onclick=()=>openSub(b.dataset.sub));
+ $$('[data-mn]',v).forEach(b=>b.onclick=()=>{const s=b.dataset.mn,S2=cur();if(!S2||!S2[s])return;act(()=>{S2[s]--},()=>`${nm(m,s)} 점수 정정 −1 → ${S2.a}:${S2.b}`)});
+ $('#tU').onclick=undo;$('#tS').onclick=()=>act(()=>{L.swap=!L.swap},'화면 좌우 바꿈');$('#tL').onclick=openLineup;$('#tM').onclick=moreMenu;
+ const f=$('#tF');if(f)f.onclick=pickServe;const tc=$('#tC');if(tc){tc.onclick=()=>copy(resText(L.id));$('#tN').onclick=()=>go2('list')}}
+function moreMenu(){const m=M[L.id];modal(`<h3>더보기</h3><div class="btns" style="flex-direction:column"><button type="button" id="mT">30초 타이머</button><button type="button" id="mP">연습 타이머 (3분·3분·1분)</button><button type="button" id="mE">경기 결과 직접 입력</button><button type="button" class="warn" id="mX">이 경기 기록 지우기</button><button data-close type="button">닫기</button></div>`,c=>{
+ $('#mT',c).onclick=()=>{close();timer(30,'30초')};$('#mP',c).onclick=()=>{close();PRAC()};$('#mE',c).onclick=()=>{close();openRes(L.id)};
+ $('#mX',c).onclick=()=>{close();ask('진행 기록 지우기',label(m)+'의 진행 기록을 지웁니다. 저장된 결과는 남습니다.','지우기',()=>{L=null;HIST=[];saveLive();render()},1)}})}
+function rulesMini(){return `<div class="card" style="margin-top:16px"><h3>오늘의 핵심 합의</h3>${RULES.filter(r=>r.key&&r.k==='대회').slice(0,5).map(r=>`<p><b>${esc(r.t.replace(/ \(.*\)/,''))}</b> — ${esc(r.b.split('\n')[0])}</p>`).join('')}</div>`}
+
+function courtOpts(sel){return COURTS.map(c=>`<option value="${c.ck}" ${c.ck===sel?'selected':''}>${CAT[c.c]} ${c.g}조 · ${c.venue}</option>`).join('')}
+function rList(){const v=$('#v-list'),ct=COURTS.find(c=>c.ck===UI.court)||COURTS[0];
+ v.innerHTML=`<label class="muted" for="cSel">내 코트</label><select id="cSel">${courtOpts(ct.ck)}</select><p class="muted" style="margin:6px 0 12px">${esc(ct.venue)} 09:00 · 진행 ${esc(ct.staff)}</p>
+ ${ct.items.map(m=>{if(m.cer)return `<div class="cer">${m.no}. 개회식</div>`;const r=RES[m.id],live=L&&L.id===m.id&&!L.over,wn=winner(m.id);
+  const sc=r?(()=>{let a=0,b=0;r.sets.forEach(([x,y])=>x>y?a++:y>x&&b++);return `<span class="done">종료 ${a}:${b}</span> <span class="muted">(${r.sets.map(s=>s.join('-')).join(', ')})</span>`})():live?'<span class="live">진행 중</span>':'<span class="muted">예정</span>';
+  const t=s=>`<span${wn===s?' style="text-decoration:underline 3px var(--ok)"':''}>${esc(nm(m,s))}</span>${slotTag(m,s)?` <span class="pill">${slotTag(m,s)}</span>`:''}`;
+  return `<div class="card mc"><div class="no">${m.no}</div><div><div class="row" style="justify-content:space-between"><span class="pill ${m.rd!=='예선'?'k':''}">${m.rd} · ${m.pts}점</span>${sc}</div><div class="vs">${t('a')}<i>vs</i>${t('b')}</div>${m.note?`<p class="muted" style="margin:4px 0 0">${esc(m.note)}</p>`:''}
+  <div class="btns"><button type="button" class="pri" data-st="${m.id}">${live?'이어서 진행':'경기 시작'}</button><button type="button" data-re="${m.id}">결과 ${r?'수정':'입력'}</button>${r?`<button type="button" data-cp="${m.id}">복사</button>`:''}</div></div></div>`}).join('')}`;
+ $('#cSel').onchange=e=>{UI.court=e.target.value;saveUI();render()};
+ $$('[data-st]',v).forEach(b=>b.onclick=()=>startMatch(b.dataset.st));$$('[data-re]',v).forEach(b=>b.onclick=()=>openRes(b.dataset.re));$$('[data-cp]',v).forEach(b=>b.onclick=()=>copy(resText(b.dataset.cp)))}
+function openRes(id){const m=M[id],r=RES[id]?.sets||[],ko=m.rd!=='예선';
+ modal(`<h3>${esc(label(m))}</h3>${ko?`<div class="two"><label>팀 A 이름<input id="oA" value="${esc(OV[id]?.a||'')}" placeholder="${esc(nm({...m,id:'_'},'a'))}"></label><label>팀 B 이름<input id="oB" value="${esc(OV[id]?.b||'')}" placeholder="${esc(nm({...m,id:'_'},'b'))}"></label></div><p class="muted">비우면 대진표·추첨 배정 이름을 씁니다.</p>`:''}
+ <div class="lu" style="margin-top:8px"><span></span><b>${esc(nm(m,'a'))}</b><b>${esc(nm(m,'b'))}</b>${[0,1,2].map(k=>`<span class="muted">${k+1}세트</span><input id="ra${k}" inputmode="numeric" value="${r[k]?r[k][0]:''}"><input id="rb${k}" inputmode="numeric" value="${r[k]?r[k][1]:''}">`).join('')}</div><p class="err" id="rErr"></p>
+ <div class="btns"><button class="pri" id="rOk" type="button">저장</button>${RES[id]?'<button class="warn" id="rDel" type="button">결과 삭제</button>':''}<button data-close type="button">취소</button></div>`,c=>{
+  $('#rOk',c).onclick=()=>{if(ko){const a=$('#oA',c).value.trim(),b=$('#oB',c).value.trim();if(a||b)OV[id]={a,b};else delete OV[id];LS.set('ov',OV)}
+   const sets=[];for(let k=0;k<3;k++){const x=$('#ra'+k,c).value.trim(),y=$('#rb'+k,c).value.trim();if(x===''&&y==='')continue;if(!/^\d+$/.test(x)||!/^\d+$/.test(y)){$('#rErr',c).textContent=(k+1)+'세트 점수를 숫자로 넣어 주세요';return}sets.push([+x,+y])}
+   if(!sets.length){$('#rErr',c).textContent='세트 점수를 넣어 주세요';return}
+   const bad=sets.findIndex(([x,y])=>!((Math.max(x,y)>=m.pts)&&Math.abs(x-y)>=2&&(Math.max(x,y)===m.pts||Math.abs(x-y)===2)));
+   RES[id]={sets,t:Date.now()};saveRes();close();render();
+   if(!winner(id))toast('저장했지만 2세트를 먼저 이긴 팀이 없습니다. 점수를 확인하세요',true);else if(bad>=0)toast(`저장됨 · ${bad+1}세트 점수가 ${m.pts}점·듀스 규칙과 맞지 않습니다`,true);else toast('결과 저장')};
+  const d=$('#rDel',c);if(d)d.onclick=()=>{delete RES[id];saveRes();close();render();toast('결과 삭제')}})}
+
+/* 순위 */
+const ratio=(a,b)=>b===0?(a===0?0:Infinity):a/b;
+const fmtR=x=>x===Infinity?'MAX':x.toFixed(3);
+function standings(G){const st={};G.teams.forEach(t=>st[t]={t,p:0,w:0,l:0,sw:0,sl:0,pw:0,pl:0});let done=0;const h={};
+ G.ms.forEach(m=>{const r=RES[m.id],w=winner(m.id);if(!r||!w)return;done++;const A=st[m.a],B=st[m.b];
+  r.sets.forEach(([x,y])=>{A.pw+=x;A.pl+=y;B.pw+=y;B.pl+=x;if(x>y){A.sw++;B.sl++}else if(y>x){B.sw++;A.sl++}});
+  A.p++;B.p++;const W=w==='a'?A:B,Lo=w==='a'?B:A;W.w++;Lo.l++;h[W.t+'>'+Lo.t]=1});
+ const all=Object.values(st);all.forEach(s=>{s.sr=ratio(s.sw,s.sl);s.pr=ratio(s.pw,s.pl)});const notes=[];
+ const eq=(x,y)=>x===y||Math.abs(x-y)<1e-9;
+ function brk(list,d){if(list.length<2)return list;const names=list.map(s=>s.t).join('·');
+  if(list.length===2){const[a,b]=list;if(h[a.t+'>'+b.t]){notes.push(`${names} 동률 → 승자승`);return[a,b]}if(h[b.t+'>'+a.t]){notes.push(`${names} 동률 → 승자승`);return[b,a]}}
+  if(d>1){notes.push(`${names} 완전 동률 → 추첨 등 별도 결정`);list.forEach(s=>s.tie=1);return list}
+  const k=d===0?'sr':'pr';const sorted=list.slice().sort((x,y)=>y[k]-x[k]||0);const out=[];let i=0;
+  if(!eq(sorted[0][k],sorted[sorted.length-1][k]))notes.push(`${names} 동률 → ${d===0?'세트':'점수'}득실률`);
+  while(i<sorted.length){let j=i;while(j+1<sorted.length&&eq(sorted[j+1][k],sorted[i][k]))j++;out.push(...brk(sorted.slice(i,j+1),d+1));i=j+1}return out}
+ const byW={};all.forEach(s=>(byW[s.w]=byW[s.w]||[]).push(s));const res=[];Object.keys(byW).map(Number).sort((a,b)=>b-a).forEach(w=>res.push(...(done?brk(byW[w],0):byW[w])));
+ return{rows:res,notes,done,total:G.ms.length}}
+function rankText(G,R){return `[${CAT[G.c]} ${G.name} 예선 순위] (${R.done}/${R.total}경기)\n`+R.rows.map((s,i)=>`${i+1}위 ${s.t} ${s.w}승${s.l}패 (세트 ${s.sw}-${s.sl}, 점수 ${s.pw}-${s.pl})`).join('\n')+(R.notes.length?'\n※ '+R.notes.join(' / '):'')}
+function rRank(){const v=$('#v-rank'),c=UI.rc||'M',Gs=GROUPS.filter(g=>g.c===c);const slotKeys=(c==='M'?'가나다라마바사':'가나다라').split('').flatMap(x=>[x+'1',x+'2']);const teams=Gs.flatMap(g=>g.teams.map(t=>({t,g:g.name})));
+ v.innerHTML=`<div class="tabs"><button type="button" data-rc="M" class="${c==='M'?'on':''}">남자부</button><button type="button" data-rc="W" class="${c==='W'?'on':''}">여자부</button></div>
+ <p class="muted">승수 → 2팀 동률 승자승 → 세트득실률 → 점수득실률. 파란 줄 = 본선 진출(1·2위).</p>
+ ${Gs.map(G=>{const R=standings(G);return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(G.name)} <span class="muted">${esc(G.venue)}</span></h3><span class="pill">${R.done}/${R.total}경기</span></div>
+  <div class="scroll"><table><thead><tr><th>순위</th><th class="t">팀</th><th>승-패</th><th>세트</th><th>세트률</th><th>점수</th><th>점수률</th></tr></thead><tbody>${R.rows.map((s,i)=>`<tr class="${i<2&&R.done?'q':''}"><td class="rk">${i+1}</td><td class="t"><b>${esc(s.t)}</b></td><td>${s.w}-${s.l}</td><td>${s.sw}-${s.sl}</td><td>${s.p?fmtR(s.sr):'-'}</td><td>${s.pw}-${s.pl}</td><td>${s.p?fmtR(s.pr):'-'}</td></tr>`).join('')}</tbody></table></div>
+  ${R.notes.length?`<p class="muted" style="margin:8px 0 0">${R.notes.map(esc).join('<br>')}</p>`:''}<div class="btns"><button type="button" data-rcp="${G.k}">순위 복사</button></div></div>`}).join('')}
+ <div class="card"><h3>본선 조 추첨 배정 (${CAT[c]})</h3><p class="muted">대표자 단톡방 온라인 추첨 결과를 넣으면 14강·8강 대진에 팀 이름이 자동으로 들어갑니다.</p>
+ <div class="slots">${slotKeys.map(k=>`<label>${k}<select data-slot="${c+k}"><option value="">미정</option>${teams.map(x=>`<option ${SLOT[c+k]===x.t?'selected':''} value="${esc(x.t)}">${esc(x.t)} (${esc(x.g)})</option>`).join('')}</select></label>`).join('')}</div></div>`;
+ $$('[data-rc]',v).forEach(b=>b.onclick=()=>{UI.rc=b.dataset.rc;saveUI();render()});
+ $$('[data-rcp]',v).forEach(b=>b.onclick=()=>{const G=GROUPS.find(g=>g.k===b.dataset.rcp);copy(rankText(G,standings(G)))});
+ $$('[data-slot]',v).forEach(s=>s.onchange=()=>{if(s.value)SLOT[s.dataset.slot]=s.value;else delete SLOT[s.dataset.slot];LS.set('slot',SLOT);toast('배정 저장')})}
+
+/* 규정 */
+function hl(t,ws){const e=esc(t);if(!ws.length)return e;const re=new RegExp(ws.map(w=>esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'gi');return e.replace(re,x=>`<mark>${x}</mark>`)}
+function rRules(first){const v=$('#v-rules');if(first||!$('#rq',v)){v.innerHTML=`<h2>규정 찾기</h2><input id="rq" type="search" placeholder="예: 교체, 캐치, 중앙선, 코트 교대" value="${esc(UI.q||'')}" autocomplete="off"><div class="chips">${['all','대회','진행','9인제','수신호'].map(k=>`<button type="button" data-rf="${k}">${k==='all'?'전체':k==='대회'?'대회 합의':k==='진행'?'진행·순위':k==='9인제'?'9인제 규칙':'수신호'}</button>`).join('')}</div><div id="rl"></div>`;
+  $('#rq',v).oninput=e=>{UI.q=e.target.value;saveUI();rRulesList()};$$('[data-rf]',v).forEach(b=>b.onclick=()=>{UI.rf=b.dataset.rf;saveUI();rRulesList()})}rRulesList()}
+function rRulesList(){const q=(UI.q||'').trim(),f=UI.rf||'all';$$('[data-rf]').forEach(b=>b.classList.toggle('on',b.dataset.rf===f));
+ const ws=q.toLowerCase().split(/\s+/).filter(Boolean);const list=RULES.filter(r=>(f==='all'||r.k===f)&&ws.every(w=>(r.t+' '+r.b+' '+r.k).toLowerCase().includes(w)));
+ $('#rl').innerHTML=list.length?list.map(r=>`<div class="card rule ${r.key?'key':''}"><h3>${hl(r.t,ws)}<span class="pill">${esc(r.k==='대회'?'대회 합의':r.k)}</span></h3>${r.b.split('\n').map(p=>`<p>${hl(p,ws)}</p>`).join('')}</div>`).join(''):'<p class="muted">찾는 규정이 없습니다. 다른 낱말로 찾아보세요.</p>'}
+
+/* 체크 */
+const CKL=[['경기 전',['양팀 주장 호출 → 서브·코트 결정','라인업(주전 9명·서브 순서) 제출 확인 → 앱 라인업에 입력','공격 연습 각 3분: 서브팀 코트에서 서브팀 먼저(레프트)','서브 연습 1분','대기팀에 선심, 각 팀에 기록석 1명(서브 타순·점수판) 협조 요청','캐치볼·더블컨택·중앙선·교체 합의 내용 주장에게 한 번 더 안내','호루라기·공·점수판 확인']],
+ ['경기 중',['서브 순서 확인 (부심·기록석·후보 크로스체크)','네트 터치 주의 (작년 민원)','3세트 8점(15점)·11점(21점) 코트 교대','새 세트는 제출 라인업대로 9명 위치','중앙선: 발 전체가 넘어가야 반칙, 위험하면 노볼']],
+ ['경기 후',['결과지에 세트 점수 모두 기록 + 앱 결과 저장','다음 경기 주장 호출, 10분 후 시작','예선 끝나면 순위 복사 → 대표자 단톡방 (조 추첨)']]];
+function rCheck(){const v=$('#v-check'),T=[[30,'타임아웃 30초'],[60,'서브 연습 1분'],[180,'공격 연습 3분'],[600,'다음 경기까지 10분']];
+ v.innerHTML=`<h2>타이머</h2><div class="tg">${T.map(([s,l],i)=>`<button type="button" data-tm="${i}">${l}</button>`).join('')}<button type="button" class="pri" id="cP" style="grid-column:1/-1">연습 자동 진행 (3분 → 3분 → 1분)</button></div>
+ <h2 style="margin-top:20px">체크리스트</h2>${CKL.map(([h,items],gi)=>`<div class="card ck"><h3>${h}</h3>${items.map((t,i)=>{const k=gi+'-'+i;return `<label><input type="checkbox" data-ck="${k}" ${CHK[k]?'checked':''}><span>${esc(t)}</span></label>`}).join('')}</div>`).join('')}
+ <div class="btns" style="margin-top:0"><button type="button" id="cR">체크 모두 해제 (다음 경기)</button></div>
+ <h2 style="margin-top:20px">설정</h2><div class="card">${[['to15','15점 경기 타임아웃 (세트당)'],['to21','21점 경기 타임아웃 (세트당)'],['sub','선수 교체 (세트당)']].map(([k,l])=>`<div class="stp"><span>${l}</span><div><button type="button" data-sk="${k}" data-d="-1">−</button><b>${SET[k]}</b><button type="button" data-sk="${k}" data-d="1">+</button></div></div>`).join('')}</div>
+ <h2 style="margin-top:20px">대회 안내</h2><div class="card"><p><b>12월 5일(토) 09:00 정각</b> 전 코트 동시 시작</p><p>팔마체육관: 식전 1경기 → 개회식 → 2경기</p><p>8강까지 15점 3세트, 4강부터 21점 3세트</p><p>예선 후 온라인 조 추첨 → 해당 체육관 이동, 4강·결승 팔마체육관</p><p class="muted">기록은 이 폰의 브라우저에만 저장됩니다. 다른 심판과는 "복사"로 공유하세요.</p></div>
+ <div class="btns"><button type="button" id="cA">모든 결과 복사</button><button type="button" class="warn" id="cZ">전체 기록 초기화</button></div>`;
+ $$('[data-tm]',v).forEach(b=>b.onclick=()=>{const[s,l]=T[+b.dataset.tm];timer(s,l)});$('#cP').onclick=PRAC;
+ $$('[data-ck]',v).forEach(x=>x.onchange=()=>{CHK[x.dataset.ck]=x.checked;LS.set('chk',CHK)});$('#cR').onclick=()=>{CHK={};LS.set('chk',CHK);rCheck()};
+ $$('[data-sk]',v).forEach(b=>b.onclick=()=>{const k=b.dataset.sk;SET[k]=Math.max(0,Math.min(9,SET[k]+ +b.dataset.d));LS.set('set',SET);rCheck()});
+ $('#cA').onclick=()=>{const t=Object.keys(RES).filter(id=>M[id]).sort().map(resText).join('\n');t?copy(t):toast('저장된 결과가 없습니다')};
+ $('#cZ').onclick=()=>ask('전체 초기화','모든 경기 결과, 진행 기록, 추첨 배정을 지웁니다. 되돌릴 수 없습니다.','모두 지우기',()=>{RES={};OV={};SLOT={};L=null;HIST=[];['res','ov','slot'].forEach(k=>LS.set(k,{}));saveLive();render();toast('초기화했습니다')},1)}
+
+/* 탭 */
+function go2(t){UI.tab=t;saveUI();render();scrollTo(0,0)}
+function render(){const t=UI.tab;$$('.view').forEach(v=>v.hidden=v.id!=='v-'+t);$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+ const ct=COURTS.find(c=>c.ck===UI.court);$('#ctBtn').textContent=ct?`${CAT[ct.c]} ${ct.g}조 · ${ct.venue.replace(' 체육관','')}`:'코트 선택';
+ if(t==='live')rLive();else if(t==='list')rList();else if(t==='rank')rRank();else if(t==='rules')rRules();else rCheck()}
+$$('#nav button').forEach(b=>b.onclick=()=>go2(b.dataset.tab));
+$('#ctBtn').onclick=()=>go2('list');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mdl').hidden&&!$('#mdl').dataset.nb)close()});
+const boot=d=>{if(!L&&d&&d.L)L=d.L;render()};
+try{window.claude?.hot?.snapshot?.(()=>({L}))}catch(e){}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
