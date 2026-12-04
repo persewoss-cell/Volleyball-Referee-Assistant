@@ -55,9 +55,14 @@ nav button.on{color:var(--A)}
 .sets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .sets span{font:700 14px Archivo,sans-serif;padding:3px 8px;border-radius:8px;background:var(--soft);white-space:nowrap}
 .sets span.c{background:var(--ink);color:var(--bg)}
-.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:6px 2px}
 .tm{border-radius:16px;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;position:relative}
 .tm.a{background:var(--A)}.tm.b{background:var(--B)}
+.tm{border:4px solid transparent;transition:box-shadow .2s,border-color .2s}
+.tm.on{border-color:#ffd400;box-shadow:0 0 0 2px #fff3a0,0 0 18px 6px rgba(255,212,0,.85),inset 0 0 14px rgba(255,230,80,.45)}
+.tm.on.pulse{animation:glow .5s ease-out 3}
+@keyframes glow{0%{box-shadow:0 0 0 2px #fff3a0,0 0 4px 2px rgba(255,212,0,.6)}50%{box-shadow:0 0 0 4px #fff3a0,0 0 30px 12px rgba(255,212,0,1)}100%{box-shadow:0 0 0 2px #fff3a0,0 0 18px 6px rgba(255,212,0,.85)}}
+.sbadge{background:#ffd400;color:#111;font-size:12px;font-weight:900;border-radius:6px;padding:1px 6px;white-space:nowrap}
 .tm .tn{font-weight:900;font-size:clamp(15px,4.4vw,20px);line-height:1.2;min-height:2.4em;display:flex;align-items:center;gap:6px}
 .tm .sw{position:absolute;top:8px;right:10px;font:800 15px Archivo,sans-serif;background:rgba(0,0,0,.25);border-radius:8px;padding:0 8px}
 .sc{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:14px;font:800 clamp(80px,26vw,150px)/1 Archivo,sans-serif;min-height:clamp(140px,40vw,210px);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
@@ -132,7 +137,7 @@ mark{background:var(--hi);color:inherit;border-radius:3px}
 #tmr .tl{font-size:13px;font-weight:700;flex:1;line-height:1.2}
 #tmr button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent);min-height:40px;padding:0 10px;font-size:13px}
 #tmr.end{background:var(--bad)}
-@media(prefers-reduced-motion:reduce){.flash{animation:none}}
+@media(prefers-reduced-motion:reduce){.flash,.tm.on.pulse{animation:none}}
 </style>
 </head>
 <body>
@@ -331,12 +336,13 @@ function srvText(s,S){const n=S.cnt[s],serving=S.serve===s,idx=serving?(n-1)%9:n
 const BALL='<svg class="ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#fff"/><path d="M12 2c3 3 3 17 0 20M2.6 9c5.5 1.3 13 1.3 18.8 0M3.5 17c5-2.5 12-2.5 17 0" stroke="#1d1d1d" stroke-width="1.6" fill="none"/></svg>';
 
 /* 렌더 */
+let pulseKey=null;
 function rLive(){const v=$('#v-live');
  if(!L){v.innerHTML=`<h2>진행 중인 경기가 없습니다</h2><p class="muted">대진·결과 탭에서 맡은 코트의 경기를 골라 시작하세요.</p><div class="btns"><button class="pri" type="button" id="goL">경기 고르기</button></div>${rulesMini()}`;$('#goL').onclick=()=>go2('list');return}
  const m=M[L.id],S=cur(),W=wins(),sd=L.swap?['b','a']:['a','b'],mx=toMax(m);
  v.innerHTML=`<div class="mh"><b>${esc(label(m))}</b><span class="pill k">${m.pts}점 · 2세트 선승 · 타임 ${mx}회 · 교체 ${SET.sub}회</span></div>
  <div class="sets">${L.sets.map((x,i)=>`<span class="${i===L.cur&&!L.over?'c':''}">${i+1}세트 ${x.a}:${x.b}</span>`).join('')||'<span>세트 시작 전</span>'}${L.over?'<span class="c">경기 종료</span>':''}</div>
- <div class="board">${sd.map(s=>`<section class="tm ${s}"><div class="tn">${S&&S.serve===s?BALL:''}${esc(nm(m,s))}</div><span class="sw" title="세트">${W[s]}</span>
+ <div class="board">${sd.map(s=>`<section class="tm ${s}${S&&S.serve===s?' on'+(pulseKey!==L.cur+':'+S.serve?' pulse':''):''}"><div class="tn">${S&&S.serve===s?BALL:''}${esc(nm(m,s))}${S&&S.serve===s?' <span class="sbadge">서브</span>':''}</div><span class="sw" title="세트">${W[s]}</span>
   <button class="sc" type="button" data-pt="${s}" aria-label="${esc(nm(m,s))} 득점">${S?S[s]:0}</button>
   <div class="srv">${S?esc(srvText(s,S)):''}</div>
   <div class="tb"><button type="button" data-to="${s}" class="${S&&S.to[s]>=mx?'no':''}">타임 ${S?S.to[s]:0}/${mx}${S&&S.to[s]>=mx?'<br>없음':''}</button><button type="button" data-sub="${s}" class="${S&&S.subs[s].length>=SET.sub?'no':''}">교체 ${S?S.subs[s].length:0}/${SET.sub}</button><button type="button" class="mn" data-mn="${s}">점수 −1 정정</button></div></section>`).join('')}</div>
@@ -344,6 +350,7 @@ function rLive(){const v=$('#v-live');
  ${!S&&!L.over?'<div class="btns"><button class="pri" type="button" id="tF">1세트 첫 서브 정하기</button></div>':''}
  ${L.over?`<div class="card"><b>${esc(resText(L.id))}</b><div class="btns"><button type="button" class="pri" id="tC">결과 복사</button><button type="button" id="tN">다음 경기</button></div></div>`:''}
  <h3>경기 기록</h3><ul class="log">${L.log.slice().reverse().slice(0,40).map(x=>`<li><time>${esc(x.t)}</time><span>${esc(x.m)}</span></li>`).join('')}</ul>`;
+ pulseKey=S?L.cur+':'+S.serve:'';
  $$('[data-pt]',v).forEach(b=>b.onclick=()=>point(b.dataset.pt));
  $$('[data-to]',v).forEach(b=>b.onclick=()=>timeout(b.dataset.to));
  $$('[data-sub]',v).forEach(b=>b.onclick=()=>openSub(b.dataset.sub));
