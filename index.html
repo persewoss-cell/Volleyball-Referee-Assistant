@@ -21,6 +21,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
+button,input,select,label,nav{touch-action:manipulation}
 button{cursor:pointer;border:1px solid var(--line);background:var(--soft);border-radius:10px;min-height:44px;padding:0 12px;font-weight:700}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--A);outline-offset:2px}
 button:active{transform:translateY(1px)}
@@ -282,11 +283,18 @@ const PRAC=()=>timer(180,'공격 연습 ① 서브팀 (서브팀 코트, 레프�
 
 /* 경기 진행 */
 function act(fn,msg){HIST.push(JSON.stringify(L));if(HIST.length>300)HIST.shift();fn();const t=typeof msg==='function'?msg():msg;if(t)L.log.push({t:hm(),m:t});saveLive();render()}
-function undo(){if(!HIST.length)return toast('되돌릴 기록이 없습니다');L=JSON.parse(HIST.pop());saveLive();render();toast('한 단계 되돌렸습니다')}
+function undo(){if(!HIST.length)return toast('되돌릴 기록이 없습니다');const wasOver=L&&L.over;L=JSON.parse(HIST.pop());
+ if(wasOver&&!L.over&&RES[L.id]){delete RES[L.id];saveRes();saveLive();render();return toast('되돌렸습니다 · 저장된 결과도 취소했습니다. 끝나면 다시 저장하세요',true)}
+ saveLive();render();toast('한 단계 되돌렸습니다')}
+let WL=null;async function wake(){try{if(navigator.wakeLock&&(!WL||WL.released))WL=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&L&&!L.over)wake()});
+let lastTap={s:'',t:0};
 function newSet(f){return{a:0,b:0,serve:f,first:f,to:{a:0,b:0},subs:{a:[],b:[]},cnt:{a:f==='a'?1:0,b:f==='b'?1:0},cc:false}}
 const setWon=S=>{const p=M[L.id].pts;return S.a>=p&&S.a-S.b>=2?'a':S.b>=p&&S.b-S.a>=2?'b':null};
 function wins(){const w={a:0,b:0};L.sets.forEach(S=>{const x=setWon(S);if(x)w[x]++});return w}
-function startMatch(id){const go=()=>{L={id,sets:[],cur:-1,swap:false,lineup:{a:[],b:[]},log:[],over:false};HIST=[];saveLive();go2('live');pickServe()};
+const unresolved=m=>['a','b'].some(s=>/\(추첨\)$|경기 승자$/.test(nm(m,s)));
+function startMatch(id,skip){const m0=M[id];if(!skip&&unresolved(m0)&&!(L&&L.id===id&&!L.over))return openTeams(id,()=>startMatch(id,true));
+ const go=()=>{L={id,sets:[],cur:-1,swap:false,lineup:{a:[],b:[]},log:[],over:false};HIST=[];saveLive();go2('live');pickServe()};
  if(L&&!L.over&&L.id!==id&&L.sets.some(S=>S.a||S.b))ask('진행 중인 경기가 있습니다',label(M[L.id])+' 기록을 지우고 새 경기를 시작할까요?','새 경기 시작',go,1);
  else if(L&&L.id===id&&!L.over)go2('live');
  else if(RES[id])ask('이미 결과가 있는 경기','새로 진행하면 저장할 때 기존 결과를 덮어씁니다.','새로 진행',go);else go()}
@@ -294,7 +302,8 @@ function pickServe(){const m=M[L.id],n=L.sets.length+1,p1=L.sets[0],p2=L.sets[1]
  modal(`<h3>${n}세트 첫 서브</h3><p class="muted">${n===1?'주장 호출 → 서브·코트 결정':n===2?'2세트는 1세트에 리시브한 팀이 서브(기본)':'3세트는 2세트 마지막 랠리에 서브하지 않은 팀이 서브(기본)'+(def?' → '+esc(nm(m,def)):'')} · 세트마다 코트 교대</p><div class="btns fs">${['a','b'].map(s=>`<button type="button" data-fs="${s}" class="${def===s?'pri':''}">${esc(nm(m,s))}</button>`).join('')}</div>${n>1?'<div class="btns"><button type="button" id="psU">마지막 득점 취소</button></div>':''}`,c=>{
   $$('[data-fs]',c).forEach(b=>b.onclick=()=>{close();const f=b.dataset.fs;act(()=>{L.sets.push(newSet(f));L.cur=L.sets.length-1;if(L.cur>0)L.swap=!L.swap},`${n}세트 시작 — ${nm(m,f)} 서브`)});
   const u=$('#psU',c);if(u)u.onclick=()=>{close();undo()}},true)}
-function point(s){if(!L||L.over)return;const S=cur();if(!S)return pickServe();if(setWon(S))return setEnd();const m=M[L.id];let cc=false;
+function point(s){if(!L||L.over)return;const now=Date.now();if(lastTap.s===s&&now-lastTap.t<400)return;lastTap={s,t:now};wake();
+ const S=cur();if(!S)return pickServe();if(setWon(S))return setEnd();const m=M[L.id];let cc=false;
  act(()=>{S.ls=S.serve;S[s]++;if(S.serve!==s){S.serve=s;S.cnt[s]++}if(L.cur===2&&!S.cc&&Math.max(S.a,S.b)>=(m.pts===21?11:8)){S.cc=true;L.swap=!L.swap;cc=true}},()=>`${nm(m,s)} 득점 ${S.a}:${S.b}`+(cc?' · 코트 교대':''));
  if(cc){beep(2);vib([200,80,200]);modal(`<div class="big">코트 교대</div><p style="text-align:center">3세트 ${m.pts===21?11:8}점 도달 (${S.a}:${S.b})<br>화면 좌우도 바꿨습니다.</p><div class="btns"><button class="pri" data-close type="button">확인</button></div>`)}
  if(setWon(S))setEnd()}
@@ -377,7 +386,8 @@ function dl(c){const q=[];GROUPS.filter(g=>g.c===c).forEach(G=>{const R=standing
  return `<datalist id="dl${c}">${q.concat(allTeams(c).filter(t=>!seen.has(t)).map(t=>[t,''])).map(([t,l])=>`<option value="${esc(t)}"${l?` label="${esc(l)}"`:''}>${l?esc(l):''}</option>`).join('')}</datalist>`}
 function teamFields(id,m){return `<div class="two"><label>팀 A<input id="oA" list="dl${m.c}" autocomplete="off" value="${esc(OV[id]?.a||'')}" placeholder="${esc(nm({...m,id:'_'},'a'))}"></label><label>팀 B<input id="oB" list="dl${m.c}" autocomplete="off" value="${esc(OV[id]?.b||'')}" placeholder="${esc(nm({...m,id:'_'},'b'))}"></label></div>${dl(m.c)}<p class="muted">본선은 랜덤 추첨이라 추첨 결과대로 직접 적으세요. 비우면 순위 탭의 추첨 배정 이름을 씁니다.</p>`}
 function saveTeams(id,c){const a=$('#oA',c).value.trim(),b=$('#oB',c).value.trim();if(a||b)OV[id]={a,b};else delete OV[id];LS.set('ov',OV)}
-function openTeams(id){const m=M[id];modal(`<h3>${esc(label(m))} — 팀 입력</h3>${teamFields(id,m)}<div class="btns"><button class="pri" id="tOk" type="button">저장</button><button data-close type="button">취소</button></div>`,c=>$('#tOk',c).onclick=()=>{saveTeams(id,c);close();render();toast('팀 저장')})}
+function openTeams(id,then){const m=M[id];modal(`<h3>${esc(label(m))} — 팀 입력</h3>${then?'<p class="err">아직 팀이 정해지지 않았습니다. 추첨 결과대로 팀을 적고 시작하세요.</p>':''}${teamFields(id,m)}<div class="btns"><button class="pri" id="tOk" type="button">${then?'저장하고 경기 시작':'저장'}</button>${then?'<button id="tSk" type="button">이름 없이 시작</button>':''}<button data-close type="button">취소</button></div>`,c=>{
+ $('#tOk',c).onclick=()=>{saveTeams(id,c);close();render();toast('팀 저장');if(then)then()};const k=$('#tSk',c);if(k)k.onclick=()=>{close();then()}})}
 function openRes(id){const m=M[id],R=RES[id],r=R?.sets||[],ko=m.rd!=='예선',c0=cnt(R);let qw=c0?(c0.a>c0.b?'a':'b'):'',qs=c0?(Math.min(c0.a,c0.b)?'21':'20'):'';
  modal(`<h3>${esc(label(m))}</h3>${ko?teamFields(id,m):''}
  <p style="margin:8px 0 4px"><b>승리팀</b></p><div class="tg">${['a','b'].map(s=>`<button type="button" data-qw="${s}">${esc(nm(m,s))}</button>`).join('')}</div>
